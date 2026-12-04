@@ -26,7 +26,7 @@ pycxsimulator.py  the PyCX GUI framework used by the live viewer
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip install numpy matplotlib pygad pillow
+pip install numpy==2.5.5 matplotlib==3.11.2 pygad==3.9.2 pillow==13.0.0
 ```
 
 On macOS with Homebrew Python the live PyCX GUI needs Tk
@@ -34,23 +34,36 @@ On macOS with Homebrew Python the live PyCX GUI needs Tk
 
 ## Running
 
+Run from `src/`. Every script takes beta from `results/calibration.json`,
+so run `calibrate.py` first.
+
 ```sh
-# one no-intervention outbreak, printed summary
-python src/ebola_ca.py
+cd src
 
-# calibrate beta so the emergent R0 matches the target (Moore: beta=0.0288 -> R0=1.8)
-python src/calibrate.py
+# 1. calibrate beta so the full-generation R0 of one case is 1.8
+#    (Moore beta=0.0246, von Neumann beta=0.0621) -> results/calibration.json
+python calibrate.py
 
-# full experiment pipeline: scenario table (30 seeds), GA, hold-out
-# writes results/ebola_ea_results_realistic.json and figures/
-python src/experiments.py
+# 2. scenario table, GA, hold-out and paired tests
+#    -> results/ebola_ea_results_<info>_<neighbourhood>.json + figures/
+python experiments.py                                # realistic, Moore
+python experiments.py --neighbourhood von_neumann    # realistic, von Neumann
+python experiments.py --perfect-information          # ablation, Moore
 
-# spatial scenario snapshots for the four interventions
-python src/make_scenario_figures.py
+# 3. the GA repeated over 10 GA seeds -> results/ga_repeats_moore.json
+python ga_repeats.py
 
-# live interactive PyCX window
-python src/run_pycx.py --scenario none --neighbourhood moore
+# 4. paper figures that read the results files
+python make_scenario_figures.py      # spatial snapshots (after step 2)
+python make_budget_sweep_figure.py   # budget sweep (after step 2)
+
+# live interactive PyCX window / shareable GIFs
+python run_pycx.py --scenario random
+python make_figures.py
 ```
+
+Outbreaks are run until no exposed, infectious or unburied-dead cell remains
+(safety limit 5000 days; each results file records how many runs reached it).
 
 ## Model
 

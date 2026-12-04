@@ -1,0 +1,86 @@
+{
+  "source_policy": "ga_repeats_moore.json runs[2] (ga_seed 2)",
+  "radius": 4,
+  "response_intensity": 0.5173838277248504,
+  "b_burial": 5,
+  "rows": [
+    {
+      "b_random": 24,
+      "b_ring": 221,
+      "train_mean_deaths": 3.8333333333333335,
+      "holdout_mean_deaths": 4.033333333333333
+    },
+    {
+      "b_random": 25,
+      "b_ring": 220,
+      "train_mean_deaths": 3.5833333333333335,
+      "holdout_mean_deaths": 3.9
+    },
+    {
+      "b_random": 26,
+      "b_ring": 219,
+      "train_mean_deaths": 3.9166666666666665,
+      "holdout_mean_deaths": 3.933333333333333
+    },
+    {
+      "b_random": 27,
+      "b_ring": 218,
+      "train_mean_deaths": 3.8333333333333335,
+      "holdout_mean_deaths": 3.966666666666667
+    },
+    {
+      "b_random": 28,
+      "b_ring": 217,
+      "train_mean_deaths": 3.6666666666666665,
+      "holdout_mean_deaths": 3.966666666666667
+    },
+    {
+      "b_random": 29,
+      "b_ring": 216,
+      "train_mean_deaths": 3.6666666666666665,
+      "holdout_mean_deaths": 3.933333333333333
+    },
+    {
+      "b_random": 30,
+      "b_ring": 215,
+      "train_mean_deaths": 3.1666666666666665,
+      "holdout_mean_deaths": 4.1
+    },
+    {
+      "b_random": 31,
+      "b_ring": 214,
+      "train_mean_deaths": 3.75,
+      "holdout_mean_deaths": 3.9
+    },
+    {
+      "b_random": 32,
+      "b_ring": 213,
+      "train_mean_deaths": 3.75,
+      "holdout_mean_deaths": 3.966666666666667
+    },
+    {
+      "b_random": 33,
+      "b_ring": 212,
+      "train_mean_deaths": 3.5,
+      "holdout_mean_deaths": 3.8666666666666667
+    },
+    {
+      "b_random": 34,
+      "b_ring": 211,
+      "train_mean_deaths": 3.8333333333333335,
+      "holdout_mean_deaths": 4.0
+    },
+    {
+      "b_random": 35,
+      "b_ring": 210,
+      "train_mean_deaths": 3.9166666666666665,
+      "holdout_mean_deaths": 3.8333333333333335
+    },
+    {
+      "b_random": 36,
+      "b_ring": 209,
+      "train_mean_deaths": 3.75,
+      "holdout_mean_deaths": 4.066666666666666
+    }
+  ]
+}

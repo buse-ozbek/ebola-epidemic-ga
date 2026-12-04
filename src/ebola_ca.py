@@ -22,16 +22,21 @@ Local update rule, applied to every cell each synchronous time step
     S -> E : with probability 1 - (1-beta)^k, where k = number of infectious
              neighbours. Infectious neighbours are those in state I, plus
              state D (unsafe dead) with weight rel_infectious_dead.
-    E -> I : after the incubation period elapses (mean ~ incubation_days).
+    E -> I : with probability 1/incubation_days per day, so the incubation
+             period is geometric with mean incubation_days.
     I -> D : with probability cfr      at the moment of leaving I (dies)
     I -> R : with probability 1 - cfr  at the moment of leaving I (recovers)
-             (an infectious cell leaves state I after infectious_days)
-    D -> B : after the body stays unsafe for post_death_days, it is buried
-             (or sooner, if a safe-burial intervention reaches it).
+             (an infectious cell leaves I with probability 1/infectious_days
+             per day: a geometric infectious period with mean infectious_days)
+    D -> B : exactly post_death_days after death (a fixed window). Safe
+             burial does not shorten this window; it lowers
+             rel_infectious_dead, the corpse's infectiousness.
+
+The lattice has hard (non-periodic) edges: cells on the border simply have
+fewer neighbours.
     R, V, B : never change.
 
-We track, for E / I / D cells, how many steps they have spent in that state,
-so durations are explicit and easy to explain in the report.
+Only the corpse window uses a timer; E and I durations are memoryless.
 """
 
 from __future__ import annotations
@@ -87,6 +92,8 @@ class EbolaCA:
 
     def _seed_infections(self) -> None:
         """Place initial infectious cells on currently-susceptible cells."""
+        if self.n_initial_infected <= 0:
+            return  # consume no random numbers (keeps seed streams aligned)
         susceptible = np.argwhere(self.grid == S)
         if len(susceptible) == 0:
             return

@@ -1,0 +1,30 @@
+{
+  "target_R0": 1.8,
+  "n_seeds": 2000,
+  "seed_base": 10000,
+  "estimator": "full first generation of one central index case; secondaries frozen in E; live + corpse transmission",
+  "moore": {
+    "beta": 0.0246,
+    "R0": 1.7985,
+    "R0_se": 0.0353209946254443,
+    "corpse_secondaries_per_death": 0.43718949609652236,
+    "corpse_secondaries_per_death_se": 0.016901157049807713,
+    "corpse_runs_with_death": 1409,
+    "previous_beta": 0.0288,
+    "previous_beta_R0_full": 2.0605,
+    "previous_beta_R0_full_se": 0.037968943827128954,
+    "previous_beta_R0_truncated_estimator": 1.8066666666666666
+  },
+  "von_neumann": {
+    "beta": 0.0621,
+    "R0": 1.8,
+    "R0_se": 0.02752051397311962,
+    "corpse_secondaries_per_death": 0.46061036195883603,
+    "corpse_secondaries_per_death_se": 0.017478428215270177,
+    "corpse_runs_with_death": 1409,
+    "previous_beta": 0.0664,
+    "previous_beta_R0_full": 1.8715,
+    "previous_beta_R0_full_se": 0.027683516097702723,
+    "previous_beta_R0_truncated_estimator": 1.8
+  }
+}
