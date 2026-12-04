@@ -176,7 +176,7 @@ This work makes four contributions:
   \item A fixed-budget intervention layer with three levers, random
   vaccination, reactive ring vaccination with a detection delay and imperfect
   vaccine, and safe burial, run through one shared code path.
-  \item A genetic algorithm (PyGAD) that evolves the budget allocation,
+  \item A genetic algorithm (PyGAD \cite{gad2024pygad}) that evolves the budget allocation,
   compared with random vaccination and with each single lever on matched
   outbreaks, using paired statistics, a disjoint hold-out set and ten repeated
   GA runs.
@@ -197,15 +197,31 @@ GA convergence and repeats, and the hold-out comparison.
 Section~\ref{sec:discussion} interprets the results. Section~\ref{sec:limits}
 states the limitations and Section~\ref{sec:future} the future work.
 
+\paragraph{Code availability:}
+The code is available at
+\url{https://github.com/buse-ozbek/ebola-epidemic-ga}. The cellular
+automaton, the three interventions, the calibration, the fitness layer, the GA
+wrapper and all experiment and figure scripts were written by the authors. We
+build on two existing implementations: the PyCX simulator GUI
+(\code{pycxsimulator.py}) \cite{sayama2013pycx}, used unchanged for the
+interactive viewer, and the PyGAD library \cite{gad2024pygad}, which provides
+the genetic-algorithm operators (selection, crossover, mutation and elitism).
+
 % ===========================================================================
 \section{Problem Definition}
 \label{sec:problem}
 
 \subsection{Task and Problem Type}
-\textbf{Research question.} On a spatial SEIRD cellular automaton modelling an
-Ebola outbreak with post-death transmission, can a genetic algorithm that
-allocates a \emph{fixed} prevention budget across intervention types reduce
-total deaths more than spending the same budget on simple random vaccination?
+\textbf{Research question.} On a spatial SEIRD+V cellular automaton modelling
+an Ebola outbreak with post-death transmission, does a genetic algorithm that
+allocates a \emph{fixed} prevention budget across random vaccination, reactive
+ring vaccination and safe burial reduce total deaths (i) relative to spending
+the same budget on simple random vaccination, and (ii) relative to the best
+single targeted lever, ring vaccination with hand-set parameters?
+
+Part (i) is the comparison the brief asks for. Part (ii) isolates the
+contribution of evolution: the proposed version differs from pure ring
+vaccination only in that the GA chooses the split and the ring parameters.
 
 This is a \textbf{stochastic, single-objective optimisation} problem. The
 objective is to minimise the mean number of total deaths an outbreak produces.
@@ -226,6 +242,33 @@ vaccination, reactive ring vaccination and safe burial, with the split and ring
 parameters chosen by the GA to minimise mean deaths. Both are scored on the same
 outbreaks and under the same budget; Section~\ref{sec:protocol} states exactly
 what ``same budget'' means for the reactive lever.
+
+The proposed version changes two things relative to the baseline: it adds
+targeted levers, and it uses a GA to configure them. To separate the two, we
+also report \textbf{pure ring vaccination} as a control
+(Table~\ref{tab:versions}). The step from random to ring measures the value of
+\emph{targeting}; the step from ring to the evolved policy measures the value of
+\emph{evolution}.
+
+\begin{table}[!htb]
+\centering
+\caption{What changes between the baseline, the ring-only control and the
+proposed version (Moore, 10\% budget).}
+\label{tab:versions}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}llll@{}}
+\toprule
+ & Random (baseline) & Pure ring (control) & GA-evolved (proposed) \\
+\midrule
+Levers & random & reactive ring & random + ring + burial \\
+Information used & none & detected cases & detected cases \\
+Parameters set by & -- & hand ($r = 3$, $q = 0.5$) & GA (5 genes) \\
+Budget cap & 250 cells & 250 cells & 250 cells \\
+Tuning evaluations & 0 & 0 & $\approx 600$ policies $\times$ 12 outbreaks \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
 
 % ===========================================================================
 \section{Related Work}
@@ -259,10 +302,14 @@ applied to vaccine allocation and network immunisation
 \cite{patel2005,sanders2018}. The theoretical backdrop is the
 targeted-versus-random immunisation result: targeting high-degree nodes beats
 random immunisation \cite{pastor2002,cohen2003}. On a regular lattice the
-analogous phenomenon is \emph{site percolation}: removing (vaccinating) a large
-enough fraction of sites fragments the lattice so the infection cannot
-percolate, with a threshold $p_c \approx 0.593$ for the 2-D square lattice
-\cite{newman2000,stauffer1994}.
+analogous framework is \emph{percolation}: an epidemic can only spread widely if
+the network of transmission events percolates, and removing (vaccinating) sites
+can push it below the percolation threshold \cite{stauffer1994,newman2000}. If
+every contact transmitted, this would be pure site percolation, with threshold
+$p_c \approx 0.593$ on the 2-D square lattice \cite{newman2000}. When
+transmission per contact is uncertain, as here, where the threshold lies
+depends on the lattice and on the per-contact transmission probability, not on
+the vaccinated fraction alone.
 
 
 % ===========================================================================
@@ -539,6 +586,7 @@ The GA is itself stochastic, so we also repeat the full evolution with GA seeds
 0--9 (Section~\ref{sec:repeats}).
 
 \paragraph{Code and data:}
+All scripts are in the repository linked in Section~\ref{sec:intro}.
 \code{calibrate.py} produces the calibration; \code{experiments.py} produces
 the scenario tables, GA run, hold-out and paired tests for one lattice and
 information setting; \code{ga_repeats.py} and \code{overfit_check.py} produce
@@ -652,9 +700,11 @@ Combined (evolved) & n/a & $4.5 \pm 1.9$ & n/a \\
 \paragraph{Random vaccination improves steadily with budget:}
 Mean deaths fall from 69.8 to 52.1 to 39.0 as the budget grows from 5\% to
 15\%, and the saving relative to no intervention is significant at every budget
-(paired 95\% CIs exclude zero). Even 15\% is far below the site-percolation
-threshold, so each extra random dose thins transmission a little more without
-ever cutting the lattice into isolated pieces.
+(paired 95\% CIs exclude zero). Across this range there is no sharp drop: each
+extra random dose thins transmission a little more, but random vaccination
+never reliably stops outbreaks. Where a threshold would lie depends on the
+per-contact transmission probability as well as on the vaccinated fraction
+(Section~\ref{sec:percolation}); three budget points cannot locate it.
 
 \paragraph{Ring vaccination is limited by the outbreak, not the budget:}
 Mean deaths are 4.5 at every budget. Pure ring vaccination used on average 96,
@@ -981,12 +1031,13 @@ levels on the von Neumann lattice, with standard-deviation error bars.}
 \subsection{Why Targeting Beats Random: Percolation and Network Immunisation}
 \label{sec:percolation}
 The gap between random and targeted vaccination is the lattice version of a
-known result. Random immunisation must remove a large fraction of sites,
-approaching the percolation threshold $p_c \approx 0.593$ for the 2-D square
-lattice \cite{newman2000}, before it fragments the contact network enough to
-stop an outbreak. At 5--15\% that threshold is nowhere near met, so random
-vaccination only thins transmission: deaths fall gradually with budget
-(Section~\ref{sec:budget}), but the epidemic still spreads. Targeted
+known result. Random immunisation spreads doses uniformly, so most of them land
+on cells the epidemic never reaches. To stop an outbreak it must thin the
+susceptible population enough that the network of transmission events no longer
+percolates, and how much thinning that takes depends on the per-contact
+transmission probability as well as on the lattice \cite{stauffer1994}. At
+5--15\% random vaccination does not get there reliably: deaths fall gradually
+with budget (Section~\ref{sec:budget}), but outbreaks still spread. Targeted
 strategies sidestep the threshold: ring vaccination places doses exactly where
 transmission is happening, building a local firebreak around active cases. This
 mirrors the targeted-versus-random immunisation result on networks
@@ -1047,9 +1098,14 @@ infectious, so 38\% of cases are never detected. A longer or variable delay, or
 detection of corpses, would change ring vaccination's performance and possibly
 the evolved mix.
 
+\paragraph{Instantaneous vaccine protection:}
+A ring dose protects its cell immediately, whereas protection in the ring
+vaccination trial was assessed from 10 days after vaccination \cite{henao2015}.
+This favours ring vaccination, the lever that drives our results.
+
 \paragraph{No asymptomatic compartment:}
 About a quarter of Ebola infections may be
-asymptomatic \cite{asymptomatic}, creating undetectable transmission ring
+asymptomatic \cite{dean2016}, creating undetectable transmission ring
 vaccination cannot target.
 
 \paragraph{Burial is under-represented:}
@@ -1077,6 +1133,11 @@ The GA is trained on 12 fixed outbreaks with population 24 and 25 generations.
 The repeats (Section~\ref{sec:repeats}) show that this is enough to over-fit:
 training scores improve while hold-out scores do not.
 
+\paragraph{No random-search control:}
+We did not compare the GA with a random search over the same genome using the
+same number of evaluations, so we cannot say how much of its training
+improvement is due to selection rather than sampling.
+
 % ===========================================================================
 \section{Future Work}
 \label{sec:future}
@@ -1085,6 +1146,8 @@ training scores improve while hold-out scores do not.
   \item \textbf{Curbing over-fitting:} Train on more outbreaks, or draw fresh
   training outbreaks each generation, and select the final policy on a
   separate validation set.
+  \item \textbf{Equal-budget random search:} Compare the GA with random search
+  over the same genome and number of evaluations, scored on the hold-out set.
   \item \textbf{Genuinely competitive levers:} Add per-dose costs that differ by
   lever, or uncertainty about where outbreaks start, so no single lever is
   reliably best and the evolved mix has room to beat every single strategy.
@@ -1112,7 +1175,11 @@ pure ring vaccination, and on the Moore lattice it converged within two
 generations. Repeating the GA showed that, trained on only 12 outbreaks, it
 often improves its training score by over-fitting, so its training curve alone
 overstates what it learns. With perfect information there is nothing left to
-optimise at all. The value of evolution here lies in discovering that targeting
+optimise at all. The answer to our research question is therefore \emph{yes}
+for part (i) and \emph{no} for part (ii): almost all of the gain over random
+vaccination comes from targeting, and evolving the allocation adds no detectable
+benefit over ring vaccination with hand-set parameters at these budgets. The
+value of evolution here lies in discovering that targeting
 beats spreading; finding allocations that beat the best single lever would need
 levers that genuinely compete and a training set large enough that
 improvements generalise.
