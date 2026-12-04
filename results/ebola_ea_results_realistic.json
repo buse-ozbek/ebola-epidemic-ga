@@ -1,0 +1,351 @@
+{
+  "params": {
+    "beta": 0.0288,
+    "neighbourhood": "moore",
+    "size": 50,
+    "max_steps": 365,
+    "budget_fractions": [
+      0.05,
+      0.1,
+      0.15
+    ],
+    "primary_budget_fraction": 0.1,
+    "budget_cells": {
+      "0.05": 125,
+      "0.10": 250,
+      "0.15": 375
+    },
+    "scenario_seeds": {
+      "n": 30,
+      "base_seed": 2000
+    },
+    "holdout_seeds": {
+      "n": 30,
+      "base_seed": 9000
+    },
+    "ga": {
+      "training_seeds_n": 12,
+      "training_base_seed": 1000,
+      "num_generations": 25,
+      "population": 24,
+      "ga_seed": 0,
+      "selection": "tournament",
+      "crossover": "uniform",
+      "mutation": "random ~25% of genes"
+    },
+    "choices": {
+      "objective": "minimize mean total deaths (common random seeds)",
+      "genome": "[w_random, w_ring, w_burial, radius_raw, response_raw]; weights normalized to the fixed budget (cells); radius in [1,5]; response intensity in [0.2,1.0]; NO disease parameters in the genome",
+      "ring_keys_off": "DETECTED infectious cells only: a cell is targetable detection_delay days after it enters state I (never the seeded index cells). This removes the previous omniscience.",
+      "detection_granularity": "per-infectious-cell (ring grown around each detected I cell)",
+      "safe_burial_map": "rel_infectious_dead = 1 - burial_budget / (size*size), clipped to [0,1]; full-grid burial -> 0, linear in between",
+      "quick": false
+    }
+  },
+  "parameter_citations": {
+    "detection_delay_days": {
+      "value": 4,
+      "citation": "WHO Ebola Response Team 2014 (NEJM), ref 8; related_work.md s2. Incubation ~11.4 d, mean onset-to-death ~7.5 d, infectious period ~9 d -- cases are found late. 4 days is a mid-range CHOICE within the onset-to-death window so a ring keyed to detection acts about halfway through a case's infectious life."
+    },
+    "vaccine_efficacy": {
+      "value": 0.9,
+      "citation": "Henao-Restrepo et al. 2015/2017 (Lancet), refs 17-18; related_work.md s4 and s8 table. Trial point estimate 100% with wide CI; project's adopted honest reading is very high but not certain, default 0.90. Each dose protects its cell with probability 0.90."
+    },
+    "safe_burial_scaling": {
+      "mapping": "rel_infectious_dead = 1 - burial_budget_cells / (size*size), clipped to [0,1]",
+      "citation": "Tiffany et al. 2017 (PLoS NTD), ref 13; related_work.md s3. ~2.58 secondary cases per unsafe burial. The unsafe corpse is the sole driver of post-death transmission here, so scaling its infectiousness down by a fraction f removes ~f of those per-burial secondary cases; a 5-15% burial share removes a literature-consistent fraction without touching the frozen disease model."
+    }
+  },
+  "scenario_table": {
+    "0.05": {
+      "none": {
+        "total_deaths": {
+          "mean": 155.03333333333333,
+          "std": 98.4779106647216
+        },
+        "peak_infectious": {
+          "mean": 14.033333333333333,
+          "std": 6.63567797758618
+        },
+        "duration": {
+          "mean": 309.1333333333333,
+          "std": 101.41523006377736
+        },
+        "n_seeds": 30
+      },
+      "random": {
+        "total_deaths": {
+          "mean": 134.23333333333332,
+          "std": 95.16500874212585
+        },
+        "peak_infectious": {
+          "mean": 13.066666666666666,
+          "std": 6.350503042191924
+        },
+        "duration": {
+          "mean": 292.8333333333333,
+          "std": 104.31046075165338
+        },
+        "n_seeds": 30
+      },
+      "ring": {
+        "total_deaths": {
+          "mean": 16.6,
+          "std": 29.334393920220453
+        },
+        "peak_infectious": {
+          "mean": 4.6,
+          "std": 2.6280537792569367
+        },
+        "duration": {
+          "mean": 82.8,
+          "std": 101.93703939196979
+        },
+        "n_seeds": 30
+      },
+      "safe_burial": {
+        "total_deaths": {
+          "mean": 147.4,
+          "std": 89.17794944192576
+        },
+        "peak_infectious": {
+          "mean": 13.533333333333333,
+          "std": 6.179176500329329
+        },
+        "duration": {
+          "mean": 315.6,
+          "std": 99.61746834767483
+        },
+        "n_seeds": 30
+      }
+    },
+    "0.10": {
+      "none": {
+        "total_deaths": {
+          "mean": 155.03333333333333,
+          "std": 98.4779106647216
+        },
+        "peak_infectious": {
+          "mean": 14.033333333333333,
+          "std": 6.63567797758618
+        },
+        "duration": {
+          "mean": 309.1333333333333,
+          "std": 101.41523006377736
+        },
+        "n_seeds": 30
+      },
+      "random": {
+        "total_deaths": {
+          "mean": 58.833333333333336,
+          "std": 57.0532402429715
+        },
+        "peak_infectious": {
+          "mean": 8.266666666666667,
+          "std": 4.767482447674967
+        },
+        "duration": {
+          "mean": 209.36666666666667,
+          "std": 111.1888733442135
+        },
+        "n_seeds": 30
+      },
+      "ring": {
+        "total_deaths": {
+          "mean": 4.133333333333334,
+          "std": 2.0450482200237294
+        },
+        "peak_infectious": {
+          "mean": 3.6333333333333333,
+          "std": 0.7520342781785652
+        },
+        "duration": {
+          "mean": 37.63333333333333,
+          "std": 17.493776671211457
+        },
+        "n_seeds": 30
+      },
+      "safe_burial": {
+        "total_deaths": {
+          "mean": 140.3,
+          "std": 86.17352648387245
+        },
+        "peak_infectious": {
+          "mean": 13.066666666666666,
+          "std": 5.801915392542554
+        },
+        "duration": {
+          "mean": 315.6,
+          "std": 99.61746834767483
+        },
+        "n_seeds": 30
+      },
+      "combined-evolved": {
+        "total_deaths": {
+          "mean": 4.866666666666666,
+          "std": 2.10923893594085
+        },
+        "peak_infectious": {
+          "mean": 3.7,
+          "std": 0.8225975119502044
+        },
+        "duration": {
+          "mean": 35.2,
+          "std": 14.3024473430249
+        },
+        "n_seeds": 30
+      }
+    },
+    "0.15": {
+      "none": {
+        "total_deaths": {
+          "mean": 155.03333333333333,
+          "std": 98.4779106647216
+        },
+        "peak_infectious": {
+          "mean": 14.033333333333333,
+          "std": 6.63567797758618
+        },
+        "duration": {
+          "mean": 309.1333333333333,
+          "std": 101.41523006377736
+        },
+        "n_seeds": 30
+      },
+      "random": {
+        "total_deaths": {
+          "mean": 52.5,
+          "std": 41.68512924293267
+        },
+        "peak_infectious": {
+          "mean": 7.833333333333333,
+          "std": 4.427816115824545
+        },
+        "duration": {
+          "mean": 207.3,
+          "std": 121.0468642028092
+        },
+        "n_seeds": 30
+      },
+      "ring": {
+        "total_deaths": {
+          "mean": 4.266666666666667,
+          "std": 2.1746008573733455
+        },
+        "peak_infectious": {
+          "mean": 3.6333333333333333,
+          "std": 0.7520342781785652
+        },
+        "duration": {
+          "mean": 39.03333333333333,
+          "std": 17.96196598989716
+        },
+        "n_seeds": 30
+      },
+      "safe_burial": {
+        "total_deaths": {
+          "mean": 131.53333333333333,
+          "std": 79.98822135511925
+        },
+        "peak_infectious": {
+          "mean": 12.466666666666667,
+          "std": 5.142848324507431
+        },
+        "duration": {
+          "mean": 315.1,
+          "std": 99.45932166804009
+        },
+        "n_seeds": 30
+      }
+    }
+  },
+  "ga_convergence_history": [
+    3.5,
+    3.5,
+    3.5,
+    3.5,
+    3.5,
+    3.5,
+    3.5,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25,
+    3.25
+  ],
+  "ga_best": {
+    "genome": [
+      0.9738186968459833,
+      0.592041931271839,
+      0.1785799680576563,
+      0.29614019752214493,
+      0.6956254456388572
+    ],
+    "decoded": {
+      "weights_fraction": [
+        0.5582412487882871,
+        0.33938784305400543,
+        0.10237090815770741
+      ],
+      "radius": 2,
+      "response_intensity": 0.7565003565110857,
+      "detection_delay": 4,
+      "vaccine_efficacy": 0.9,
+      "budget_split_cells": {
+        "random": 139,
+        "ring": 85,
+        "burial": 26
+      },
+      "total_budget_cells": 250
+    },
+    "training_score_mean_deaths": 3.25
+  },
+  "holdout": {
+    "random_baseline": {
+      "total_deaths": {
+        "mean": 91.73333333333333,
+        "std": 85.42284367908987
+      },
+      "peak_infectious": {
+        "mean": 10.966666666666667,
+        "std": 7.2040883454389215
+      },
+      "duration": {
+        "mean": 246.16666666666666,
+        "std": 133.40866621858652
+      },
+      "n_seeds": 30
+    },
+    "combined_evolved": {
+      "total_deaths": {
+        "mean": 4.6,
+        "std": 1.5620499351813308
+      },
+      "peak_infectious": {
+        "mean": 3.3333333333333335,
+        "std": 0.869226987360353
+      },
+      "duration": {
+        "mean": 35.8,
+        "std": 12.30284519938376
+      },
+      "n_seeds": 30
+    },
+    "evolved_minus_random_mean": -87.13333333333334,
+    "evolved_minus_random_std_random": 85.42284367908987,
+    "evolved_minus_random_std_evolved": 1.5620499351813308
+  }
+}

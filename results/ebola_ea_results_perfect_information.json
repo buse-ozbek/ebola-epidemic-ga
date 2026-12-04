@@ -1,0 +1,327 @@
+{
+  "params": {
+    "beta": 0.0288,
+    "neighbourhood": "moore",
+    "size": 50,
+    "max_steps": 365,
+    "budget_fractions": [
+      0.05,
+      0.1,
+      0.15
+    ],
+    "primary_budget_fraction": 0.1,
+    "budget_cells": {
+      "0.05": 125,
+      "0.10": 250,
+      "0.15": 375
+    },
+    "scenario_seeds": {
+      "n": 30,
+      "base_seed": 2000
+    },
+    "holdout_seeds": {
+      "n": 30,
+      "base_seed": 9000
+    },
+    "ga": {
+      "training_seeds_n": 12,
+      "training_base_seed": 1000,
+      "num_generations": 25,
+      "population": 24,
+      "ga_seed": 0,
+      "selection": "tournament",
+      "crossover": "uniform",
+      "mutation": "random ~25% of genes"
+    },
+    "choices": {
+      "objective": "minimize mean total deaths (common random seeds)",
+      "genome": "[w_random, w_ring, w_burial, radius_raw]; weights normalized to the fixed budget (cells); radius in [1,5]; NO disease parameters in the genome",
+      "ring_keys_off": "true initial infection sites (read back from the CA's seeded index cases under common random numbers)",
+      "safe_burial_map": "corpse window shrinks 1 day per (size*size/(base_post_death_days+1)) cells of budget, floored at 0; base=3",
+      "quick": false
+    }
+  },
+  "scenario_table": {
+    "0.05": {
+      "none": {
+        "total_deaths": {
+          "mean": 155.03333333333333,
+          "std": 98.4779106647216
+        },
+        "peak_infectious": {
+          "mean": 14.033333333333333,
+          "std": 6.63567797758618
+        },
+        "duration": {
+          "mean": 309.1333333333333,
+          "std": 101.41523006377736
+        },
+        "n_seeds": 30
+      },
+      "random": {
+        "total_deaths": {
+          "mean": 117.16666666666667,
+          "std": 111.13117874336115
+        },
+        "peak_infectious": {
+          "mean": 12.0,
+          "std": 6.792152334373349
+        },
+        "duration": {
+          "mean": 259.3,
+          "std": 106.64900374593284
+        },
+        "n_seeds": 30
+      },
+      "ring": {
+        "total_deaths": {
+          "mean": 2.1333333333333333,
+          "std": 0.8055363982396381
+        },
+        "peak_infectious": {
+          "mean": 3.0,
+          "std": 0.0
+        },
+        "duration": {
+          "mean": 17.4,
+          "std": 8.916651090329074
+        },
+        "n_seeds": 30
+      },
+      "safe_burial": {
+        "total_deaths": {
+          "mean": 155.03333333333333,
+          "std": 98.4779106647216
+        },
+        "peak_infectious": {
+          "mean": 14.033333333333333,
+          "std": 6.63567797758618
+        },
+        "duration": {
+          "mean": 309.1333333333333,
+          "std": 101.41523006377736
+        },
+        "n_seeds": 30
+      }
+    },
+    "0.10": {
+      "none": {
+        "total_deaths": {
+          "mean": 155.03333333333333,
+          "std": 98.4779106647216
+        },
+        "peak_infectious": {
+          "mean": 14.033333333333333,
+          "std": 6.63567797758618
+        },
+        "duration": {
+          "mean": 309.1333333333333,
+          "std": 101.41523006377736
+        },
+        "n_seeds": 30
+      },
+      "random": {
+        "total_deaths": {
+          "mean": 43.3,
+          "std": 39.60063130809912
+        },
+        "peak_infectious": {
+          "mean": 7.366666666666666,
+          "std": 4.301033467538806
+        },
+        "duration": {
+          "mean": 170.3,
+          "std": 121.37768877900639
+        },
+        "n_seeds": 30
+      },
+      "ring": {
+        "total_deaths": {
+          "mean": 2.1333333333333333,
+          "std": 0.8055363982396381
+        },
+        "peak_infectious": {
+          "mean": 3.0,
+          "std": 0.0
+        },
+        "duration": {
+          "mean": 17.4,
+          "std": 8.916651090329074
+        },
+        "n_seeds": 30
+      },
+      "safe_burial": {
+        "total_deaths": {
+          "mean": 155.03333333333333,
+          "std": 98.4779106647216
+        },
+        "peak_infectious": {
+          "mean": 14.033333333333333,
+          "std": 6.63567797758618
+        },
+        "duration": {
+          "mean": 309.1333333333333,
+          "std": 101.41523006377736
+        },
+        "n_seeds": 30
+      },
+      "combined-evolved": {
+        "total_deaths": {
+          "mean": 2.033333333333333,
+          "std": 0.7520342781785652
+        },
+        "peak_infectious": {
+          "mean": 2.9,
+          "std": 0.30000000000000004
+        },
+        "duration": {
+          "mean": 19.233333333333334,
+          "std": 10.852598255205473
+        },
+        "n_seeds": 30
+      }
+    },
+    "0.15": {
+      "none": {
+        "total_deaths": {
+          "mean": 155.03333333333333,
+          "std": 98.4779106647216
+        },
+        "peak_infectious": {
+          "mean": 14.033333333333333,
+          "std": 6.63567797758618
+        },
+        "duration": {
+          "mean": 309.1333333333333,
+          "std": 101.41523006377736
+        },
+        "n_seeds": 30
+      },
+      "random": {
+        "total_deaths": {
+          "mean": 48.666666666666664,
+          "std": 37.32142667274242
+        },
+        "peak_infectious": {
+          "mean": 7.266666666666667,
+          "std": 3.2138588781850532
+        },
+        "duration": {
+          "mean": 213.9,
+          "std": 114.41804927545303
+        },
+        "n_seeds": 30
+      },
+      "ring": {
+        "total_deaths": {
+          "mean": 2.1333333333333333,
+          "std": 0.8055363982396381
+        },
+        "peak_infectious": {
+          "mean": 3.0,
+          "std": 0.0
+        },
+        "duration": {
+          "mean": 17.4,
+          "std": 8.916651090329074
+        },
+        "n_seeds": 30
+      },
+      "safe_burial": {
+        "total_deaths": {
+          "mean": 155.03333333333333,
+          "std": 98.4779106647216
+        },
+        "peak_infectious": {
+          "mean": 14.033333333333333,
+          "std": 6.63567797758618
+        },
+        "duration": {
+          "mean": 309.1333333333333,
+          "std": 101.41523006377736
+        },
+        "n_seeds": 30
+      }
+    }
+  },
+  "ga_convergence_history": [
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333,
+    1.3333333333333333
+  ],
+  "ga_best": {
+    "genome": [
+      0.7594502514576428,
+      0.5684339488686485,
+      0.4222761528825796,
+      0.6238667252688536
+    ],
+    "decoded": {
+      "weights_fraction": [
+        0.4339318109139038,
+        0.3247896387473528,
+        0.24127855033874349
+      ],
+      "radius": 3,
+      "total_budget_cells": 250
+    },
+    "training_score_mean_deaths": 1.3333333333333333
+  },
+  "holdout": {
+    "random_baseline": {
+      "total_deaths": {
+        "mean": 62.4,
+        "std": 47.96915675723308
+      },
+      "peak_infectious": {
+        "mean": 9.0,
+        "std": 5.18973345494095
+      },
+      "duration": {
+        "mean": 216.8,
+        "std": 127.00167977891736
+      },
+      "n_seeds": 30
+    },
+    "combined_evolved": {
+      "total_deaths": {
+        "mean": 2.1666666666666665,
+        "std": 0.93392838174146
+      },
+      "peak_infectious": {
+        "mean": 2.9,
+        "std": 0.30000000000000004
+      },
+      "duration": {
+        "mean": 17.066666666666666,
+        "std": 7.856773440089061
+      },
+      "n_seeds": 30
+    },
+    "evolved_minus_random_mean": -60.233333333333334,
+    "evolved_minus_random_std_random": 47.96915675723308,
+    "evolved_minus_random_std_evolved": 0.93392838174146
+  }
+}
