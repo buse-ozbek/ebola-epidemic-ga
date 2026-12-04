@@ -1,38 +1,28 @@
 """
-Experiment runner for the Ebola EA-intervention study.
+Experiment runner for the Ebola GA-intervention study.
 
-Produces, end-to-end:
-  * the scenario table (none / random / ring / safe burial) over 30 common
-    random seeds at budget fractions 0.05, 0.10, 0.15, reporting mean +/- std
-    of total deaths, peak infectious and duration;
-  * a full GA run at the primary budget (0.10) evolving the combined policy,
-    with a per-generation convergence history, and a ``combined-evolved`` row
-    scored on the SAME 30 scenario seeds;
-  * a HOLD-OUT evaluation: the evolved policy and the random baseline scored on
-    30 fresh unseen seeds (disjoint from GA-training and scenario sets), so the
-    reported improvement is honest and not over-fit;
-  * a machine-readable results file ``results/ebola_ea_results.json``;
-  * three figures under ``figures/`` using the ``panels.py`` colour scheme.
+One invocation produces, for one lattice and one information setting:
+  * the scenario table (none / random / ring / safe_burial) at 5%, 10% and 15%
+    budgets on the 30 scenario seeds, with per-seed outcomes;
+  * a GA run at the primary 10% budget (12 training seeds), its convergence
+    history, and the evolved policy re-scored on the scenario seeds;
+  * a hold-out evaluation on 30 unseen seeds of random, ring and the evolved
+    policy;
+  * paired comparisons (bootstrap CI + sign-flip permutation test) between
+    evolved, ring and random on both seed sets;
+  * ``results/ebola_ea_results_<tag>.json`` and three figures tagged the same.
 
-Run with the repo venv python from ``src/``:
-    "/Users/buseozbek/complex systems/.venv/bin/python" experiments.py
-    "/Users/buseozbek/complex systems/.venv/bin/python" experiments.py --quick
+Usage (from src/):
+    python experiments.py                                   # realistic, Moore
+    python experiments.py --neighbourhood von_neumann       # realistic, VN
+    python experiments.py --perfect-information             # ablation, Moore
+    python experiments.py --quick                           # smoke test
 
-CHOICES (recorded in the results file as choices, not claims):
-  * budget fractions 0.05 / 0.10 / 0.15 (light sweep, 5-15%); primary = 0.10.
-  * GA training on 12 common seeds (base 1000); population 24, 25 generations.
-  * scenario table on 30 seeds (base 2000); hold-out on 30 seeds (base 9000).
-  * ring vaccination is REACTIVE and literature-grounded: it keys off DETECTED
-    infectious cells (a case is detectable only ``detection_delay`` days after
-    it turns Infectious; WHO 2014) and uses an imperfect vaccine (efficacy 0.90;
-    Henao-Restrepo et al. 2015/2017). Safe burial lowers unsafe-corpse
-    infectiousness, calibrated to ~2.58 secondary cases per unsafe burial
-    (Tiffany et al. 2017). See ``docs/related_work.md`` and the
-    ``parameter_citations`` block in the results file.
+Settings: config.py. beta: results/calibration.json (run calibrate.py first).
 
-This is the REALISTIC run; it writes ``*_realistic*`` outputs. The previous
-omniscient-ring run is preserved under ``*_perfect_information*`` names for
-contrast.
+Perfect-information ablation: identical except detection_delay = 0 (cases,
+including the index cases, are visible the day they become infectious) and
+vaccine efficacy = 1.0 for every dose (random and ring).
 """
 
 from __future__ import annotations
@@ -40,318 +30,229 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import time
 
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+import config as cfg
 import interventions as iv
-from fitness import evaluate_kwargs
-from evolve_ebola import run_ga, evaluate_policy_on_seeds
+from fitness import evaluate, paired_comparison
+from evolve_ebola import run_ga, decode_genome
 from panels import STATE_COLOURS
 from ebola_ca import S, V, D
 
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FIG_DIR = os.path.join(PROJECT_ROOT, "figures")
-RESULTS_DIR = os.path.join(PROJECT_ROOT, "results")
-os.makedirs(FIG_DIR, exist_ok=True)
-os.makedirs(RESULTS_DIR, exist_ok=True)
-
-SIZE = 50
-BETA = 0.0288
-NEIGHBOURHOOD = "moore"
-MAX_STEPS = 365
-
-# figure colours drawn from the shared palette for consistency
-C_SUSCEPTIBLE = STATE_COLOURS[S]   # green
-C_VACCINATED = STATE_COLOURS[V]    # purple
-C_DEAD = STATE_COLOURS[D]          # black
+BASE_SCENARIOS = ["none", "random", "ring", "safe_burial"]
+LABELS = {"none": "no intervention", "random": "random vacc",
+          "ring": "ring vacc", "safe_burial": "safe burial",
+          "combined-evolved": "combined (evolved)"}
+COLOURS = {"none": STATE_COLOURS[D], "random": STATE_COLOURS[S],
+           "ring": STATE_COLOURS[V], "safe_burial": "#999999",
+           "combined-evolved": STATE_COLOURS[2]}
 
 
-def scenario_kwargs_fn(scenario, budget, radius=3, response_intensity=0.5):
-    """Return a ``ca_kwargs_fn(rng, sites)`` for a named scenario at a budget.
-
-    ``none`` / ``random`` / ``safe_burial`` are pre-outbreak and return plain
-    CA-kwargs dicts. ``ring`` is REACTIVE: it returns a ``ReactivePolicy`` that
-    spends the whole budget on reactive ring vaccination (detection delay,
-    imperfect vaccine), scored via ``run_reactive`` in the fitness layer.
-    """
-    if scenario == "none":
-        return lambda rng, sites: {}
-    if scenario == "random":
-        return lambda rng, sites: iv.random_vaccination(SIZE, budget, rng)
-    if scenario == "ring":
-        return lambda rng, sites: iv.build_reactive_policy(
-            SIZE, budget, weights=[0, 1, 0], radius=radius,
-            response_intensity=response_intensity)
-    if scenario == "safe_burial":
-        return lambda rng, sites: iv.safe_burial(SIZE, budget)
-    raise ValueError(f"unknown scenario {scenario!r}")
-
-
-def build_scenario_table(fractions, scenarios, *, n_seeds, base_seed):
-    table = {}
-    for frac in fractions:
-        budget = iv.budget_cells(SIZE, frac)
-        table[f"{frac:.2f}"] = {}
-        for scn in scenarios:
-            fn = scenario_kwargs_fn(scn, budget)
-            res = evaluate_kwargs(fn, size=SIZE, beta=BETA,
-                                  neighbourhood=NEIGHBOURHOOD, n_seeds=n_seeds,
-                                  base_seed=base_seed, max_steps=MAX_STEPS)
-            table[f"{frac:.2f}"][scn] = res
-            print(f"  budget {frac:.2f} ({budget:4d} cells) {scn:12s}: "
-                  f"deaths {res['total_deaths']['mean']:6.1f} "
-                  f"+/- {res['total_deaths']['std']:5.1f}  "
-                  f"peakI {res['peak_infectious']['mean']:5.1f}  "
-                  f"dur {res['duration']['mean']:5.1f}")
-    return table
-
-
-def fig_scenario_comparison(table, scenarios, fractions, path):
-    """Grouped bar chart of mean deaths +/- std per scenario across budgets."""
-    palette = {
-        "none": C_DEAD,
-        "random": C_SUSCEPTIBLE,
-        "ring": C_VACCINATED,
-        "safe_burial": "#999999",      # grey (buried)
-        "combined-evolved": STATE_COLOURS[2],  # red
-    }
-    labels = {
-        "none": "no intervention", "random": "random vacc",
-        "ring": "ring vacc", "safe_burial": "safe burial",
-        "combined-evolved": "combined (evolved)",
-    }
+def fig_scenarios(table, fractions, title, path):
     fig, ax = plt.subplots(figsize=(10, 5.5))
-    n_groups = len(fractions)
-    n_bars = len(scenarios)
-    x = np.arange(n_groups)
-    width = 0.8 / n_bars
-    for i, scn in enumerate(scenarios):
-        means = [table[f"{f:.2f}"][scn]["total_deaths"]["mean"]
-                 for f in fractions]
-        stds = [table[f"{f:.2f}"][scn]["total_deaths"]["std"]
-                for f in fractions]
+    x = np.arange(len(fractions))
+    width = 0.8 / len(BASE_SCENARIOS)
+    for i, scn in enumerate(BASE_SCENARIOS):
+        means = [table[f"{f:.2f}"][scn]["total_deaths"]["mean"] for f in fractions]
+        stds = [table[f"{f:.2f}"][scn]["total_deaths"]["std"] for f in fractions]
         ax.bar(x + i * width, means, width, yerr=stds, capsize=3,
-               color=palette.get(scn, "#333333"), label=labels.get(scn, scn))
-    ax.set_xticks(x + width * (n_bars - 1) / 2)
-    ax.set_xticklabels([f"{int(f*100)}% budget" for f in fractions])
-    ax.set_ylabel("mean total deaths")
-    ax.set_title(f"Ebola intervention scenarios (30 seeds, beta={BETA}, "
-                 f"{NEIGHBOURHOOD})")
+               color=COLOURS[scn], label=LABELS[scn])
+    ax.set_xticks(x + width * (len(BASE_SCENARIOS) - 1) / 2)
+    ax.set_xticklabels([f"{int(round(f * 100))}% budget" for f in fractions])
+    ax.set_ylabel("mean total deaths (error bar = 1 sd)")
+    ax.set_title(title)
     ax.legend(fontsize=9)
     fig.tight_layout()
     fig.savefig(path, dpi=120)
     plt.close(fig)
-    print(f"saved {path}")
 
 
-def fig_ga_convergence(history, path):
+def fig_convergence(history, title, path):
     fig, ax = plt.subplots(figsize=(8, 5))
-    gens = np.arange(1, len(history) + 1)
-    ax.plot(gens, history, color=STATE_COLOURS[2], marker="o", linewidth=1.8)
-    ax.set_xlabel("generation")
-    ax.set_ylabel("best mean total deaths")
-    ax.set_title(f"GA convergence (budget 10%, beta={BETA}, {NEIGHBOURHOOD})")
+    ax.plot(np.arange(len(history)), history, color=STATE_COLOURS[2],
+            marker="o", linewidth=1.8)
+    ax.set_xlabel("generation (0 = initial population)")
+    ax.set_ylabel("best mean training deaths")
+    ax.set_title(title)
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
     fig.savefig(path, dpi=120)
     plt.close(fig)
-    print(f"saved {path}")
 
 
-def fig_baseline_vs_evolved(random_res, evolved_res, path):
-    fig, ax = plt.subplots(figsize=(6.5, 5))
-    labels = ["random vacc\n(baseline)", "combined\n(evolved)"]
-    means = [random_res["total_deaths"]["mean"],
-             evolved_res["total_deaths"]["mean"]]
-    stds = [random_res["total_deaths"]["std"],
-            evolved_res["total_deaths"]["std"]]
-    colours = [C_SUSCEPTIBLE, STATE_COLOURS[2]]
-    ax.bar(labels, means, yerr=stds, capsize=5, color=colours)
-    ax.set_ylabel("mean total deaths")
-    ax.set_title(f"Hold-out: baseline vs evolved\n(30 unseen seeds, same 10% "
-                 f"budget, beta={BETA}, {NEIGHBOURHOOD})")
+def fig_holdout(holdout, title, path):
+    names = ["random", "ring", "combined-evolved"]
+    means = [holdout[n]["total_deaths"]["mean"] for n in names]
+    stds = [holdout[n]["total_deaths"]["std"] for n in names]
+    fig, ax = plt.subplots(figsize=(7, 5))
+    ax.bar([LABELS[n] for n in names], means, yerr=stds, capsize=5,
+           color=[COLOURS[n] for n in names])
     for i, (m, s) in enumerate(zip(means, stds)):
         ax.text(i, m + s + 0.5, f"{m:.1f}", ha="center", fontsize=10)
+    ax.set_ylabel("mean total deaths (error bar = 1 sd)")
+    ax.set_title(title)
     fig.tight_layout()
     fig.savefig(path, dpi=120)
     plt.close(fig)
-    print(f"saved {path}")
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--quick", action="store_true",
-                   help="fewer seeds/generations for a fast smoke test")
+    p.add_argument("--neighbourhood", choices=["moore", "von_neumann"],
+                   default="moore")
+    p.add_argument("--perfect-information", action="store_true")
+    p.add_argument("--quick", action="store_true")
     args = p.parse_args()
 
+    nb = args.neighbourhood
+    beta = cfg.beta_for(nb)
+    info = "perfect_information" if args.perfect_information else "realistic"
+    tag = f"{info}_{nb}" + ("_quick" if args.quick else "")
+    delay = 0 if args.perfect_information else iv.DETECTION_DELAY_DAYS
+    eff = 1.0 if args.perfect_information else iv.VACCINE_EFFICACY
+
     if args.quick:
-        fractions = [0.10]
-        n_scenario_seeds = 5
-        n_holdout_seeds = 5
-        ga_kwargs = dict(n_seeds=4, num_generations=3, population=8)
+        fractions, n_scen, n_hold = [0.10], 5, 5
+        ga_kw = dict(n_seeds=4, num_generations=3, population=8)
     else:
-        fractions = [0.05, 0.10, 0.15]
-        n_scenario_seeds = 30
-        n_holdout_seeds = 30
-        ga_kwargs = dict(n_seeds=12, num_generations=25, population=24)
+        fractions, n_scen, n_hold = cfg.BUDGET_FRACTIONS, cfg.N_SCENARIO, cfg.N_HOLDOUT
+        ga_kw = dict(n_seeds=cfg.N_TRAIN, num_generations=cfg.GA_GENERATIONS,
+                     population=cfg.GA_POPULATION)
+    common = dict(size=cfg.SIZE, beta=beta, neighbourhood=nb,
+                  max_steps=cfg.MAX_STEPS)
 
-    primary_fraction = 0.10
-    base_scenarios = ["none", "random", "ring", "safe_burial"]
+    def scen_policy(name, budget):
+        return iv.scenario_policy(name, cfg.SIZE, budget,
+                                  radius=cfg.RING_RADIUS,
+                                  response_intensity=cfg.RING_RESPONSE_INTENSITY,
+                                  detection_delay=delay, efficacy=eff)
 
-    print("=== Scenario table (base scenarios) ===")
-    table = build_scenario_table(fractions, base_scenarios,
-                                  n_seeds=n_scenario_seeds, base_seed=2000)
+    t0 = time.time()
+    print(f"=== {tag}: beta={beta}, delay={delay}, efficacy={eff} ===", flush=True)
+    table = {}
+    for frac in fractions:
+        budget = iv.budget_cells(cfg.SIZE, frac)
+        key = f"{frac:.2f}"
+        table[key] = {}
+        for scn in BASE_SCENARIOS:
+            res = evaluate(scen_policy(scn, budget), n_seeds=n_scen,
+                           base_seed=cfg.SCENARIO_BASE, **common)
+            table[key][scn] = res
+            print(f"  {key} {scn:12s} deaths {res['total_deaths']['mean']:6.2f}"
+                  f" +/- {res['total_deaths']['std']:6.2f}  "
+                  f"dur {res['duration']['mean']:6.1f}  "
+                  f"ring doses {res['ring_doses_used']['mean']:6.1f}", flush=True)
 
-    print("\n=== Full GA (primary budget 10%) ===")
-    (best_genome, best_policy_fn, best_decoded, best_score,
-     history) = run_ga(fraction=primary_fraction, size=SIZE, beta=BETA,
-                        neighbourhood=NEIGHBOURHOOD, base_seed=1000,
-                        ga_seed=0, max_steps=MAX_STEPS, verbose=True,
-                        **ga_kwargs)
-    print(f"GA best decoded: {best_decoded}")
-    print(f"GA best training score (mean deaths): {best_score:.2f}")
+    print("=== GA ===", flush=True)
+    ga = run_ga(fraction=cfg.PRIMARY_FRACTION, base_seed=cfg.TRAIN_BASE,
+                ga_seed=0, detection_delay=delay, efficacy=eff, **ga_kw,
+                **common)
+    budget = iv.budget_cells(cfg.SIZE, cfg.PRIMARY_FRACTION)
+    evolved, _ = decode_genome(ga["genome"], cfg.SIZE, budget,
+                               detection_delay=delay, efficacy=eff)
+    pkey = f"{cfg.PRIMARY_FRACTION:.2f}"
+    table[pkey]["combined-evolved"] = evaluate(
+        evolved, n_seeds=n_scen, base_seed=cfg.SCENARIO_BASE, **common)
+    print(f"  GA best {ga['decoded']} train {ga['training_score_mean_deaths']:.3f}")
+    print(f"  evolved on scenario seeds: "
+          f"{table[pkey]['combined-evolved']['total_deaths']['mean']:.2f}",
+          flush=True)
 
-    # score evolved policy on the SAME 30 scenario seeds -> combined-evolved row
-    evolved_on_scenario = evaluate_kwargs(
-        best_policy_fn, size=SIZE, beta=BETA, neighbourhood=NEIGHBOURHOOD,
-        n_seeds=n_scenario_seeds, base_seed=2000, max_steps=MAX_STEPS)
-    table[f"{primary_fraction:.2f}"]["combined-evolved"] = evolved_on_scenario
-    print(f"  combined-evolved on scenario seeds: deaths "
-          f"{evolved_on_scenario['total_deaths']['mean']:.1f} +/- "
-          f"{evolved_on_scenario['total_deaths']['std']:.1f}")
+    print("=== hold-out ===", flush=True)
+    holdout = {
+        "random": evaluate(scen_policy("random", budget), n_seeds=n_hold,
+                           base_seed=cfg.HOLDOUT_BASE, **common),
+        "ring": evaluate(scen_policy("ring", budget), n_seeds=n_hold,
+                         base_seed=cfg.HOLDOUT_BASE, **common),
+        "combined-evolved": evaluate(evolved, n_seeds=n_hold,
+                                     base_seed=cfg.HOLDOUT_BASE, **common),
+    }
+    for k, v in holdout.items():
+        print(f"  {k:16s} {v['total_deaths']['mean']:6.2f} +/- "
+              f"{v['total_deaths']['std']:6.2f}", flush=True)
 
-    print("\n=== Hold-out evaluation (fresh unseen seeds) ===")
-    budget = iv.budget_cells(SIZE, primary_fraction)
-    holdout_random = evaluate_kwargs(
-        lambda rng, sites: iv.random_vaccination(SIZE, budget, rng),
-        size=SIZE, beta=BETA, neighbourhood=NEIGHBOURHOOD,
-        n_seeds=n_holdout_seeds, base_seed=9000, max_steps=MAX_STEPS)
-    holdout_evolved = evaluate_policy_on_seeds(
-        best_policy_fn, n_seeds=n_holdout_seeds, base_seed=9000, size=SIZE,
-        beta=BETA, neighbourhood=NEIGHBOURHOOD, max_steps=MAX_STEPS)
-    diff_mean = (holdout_evolved["total_deaths"]["mean"]
-                 - holdout_random["total_deaths"]["mean"])
-    print(f"  hold-out random : {holdout_random['total_deaths']['mean']:.1f} "
-          f"+/- {holdout_random['total_deaths']['std']:.1f}")
-    print(f"  hold-out evolved: {holdout_evolved['total_deaths']['mean']:.1f} "
-          f"+/- {holdout_evolved['total_deaths']['std']:.1f}")
-    print(f"  evolved - random = {diff_mean:+.1f} deaths "
-          f"(negative = evolved better)")
+    def deaths(r):
+        return r["per_seed"]["total_deaths"]
 
-    # ---- results file ----
+    pairs = [("combined-evolved", "random"), ("combined-evolved", "ring"),
+             ("ring", "random")]
+    paired = {
+        "scenario_10pct": {f"{a} - {b}": paired_comparison(
+            deaths(table[pkey][a]), deaths(table[pkey][b])) for a, b in pairs},
+        "holdout": {f"{a} - {b}": paired_comparison(
+            deaths(holdout[a]), deaths(holdout[b])) for a, b in pairs},
+        # every single lever against no intervention, at every budget
+        "vs_none_by_budget": {
+            key: {f"{s} - none": paired_comparison(
+                deaths(table[key][s]), deaths(table[key]["none"]))
+                for s in ("random", "ring", "safe_burial")}
+            for key in table},
+    }
+    for setname in ("scenario_10pct", "holdout"):
+        for k, v in paired[setname].items():
+            print(f"  paired {setname} {k}: {v['mean_diff']:+.2f} "
+                  f"CI {v['boot_ci95']} p={v['perm_p']:.4f}")
+
+    n_hit = sum(r["runs_hit_max_steps"] for f in table.values() for r in f.values())
+    n_hit += sum(r["runs_hit_max_steps"] for r in holdout.values())
     results = {
+        "tag": tag,
         "params": {
-            "beta": BETA,
-            "neighbourhood": NEIGHBOURHOOD,
-            "size": SIZE,
-            "max_steps": MAX_STEPS,
+            "neighbourhood": nb, "beta": beta,
+            "beta_source": "results/calibration.json (calibrate.py)",
+            "size": cfg.SIZE, "max_steps_safety_limit": cfg.MAX_STEPS,
+            "runs_hit_max_steps_total": int(n_hit),
+            "information": info, "detection_delay_days": delay,
+            "vaccine_efficacy": eff,
             "budget_fractions": fractions,
-            "primary_budget_fraction": primary_fraction,
-            "budget_cells": {f"{f:.2f}": iv.budget_cells(SIZE, f)
+            "budget_cells": {f"{f:.2f}": iv.budget_cells(cfg.SIZE, f)
                              for f in fractions},
-            "scenario_seeds": {"n": n_scenario_seeds, "base_seed": 2000},
-            "holdout_seeds": {"n": n_holdout_seeds, "base_seed": 9000},
-            "ga": {"training_seeds_n": ga_kwargs["n_seeds"],
-                   "training_base_seed": 1000,
-                   "num_generations": ga_kwargs["num_generations"],
-                   "population": ga_kwargs["population"],
-                   "ga_seed": 0,
-                   "selection": "tournament",
+            "ring_scenario": {"radius": cfg.RING_RADIUS,
+                              "response_intensity": cfg.RING_RESPONSE_INTENSITY},
+            "seeds": {"training": {"base": cfg.TRAIN_BASE, "n": ga_kw["n_seeds"]},
+                      "scenario": {"base": cfg.SCENARIO_BASE, "n": n_scen},
+                      "holdout": {"base": cfg.HOLDOUT_BASE, "n": n_hold}},
+            "ga": {"population": ga_kw["population"],
+                   "generations": ga_kw["num_generations"],
+                   "parents_mating": ga_kw["population"] // 2,
+                   "selection": "tournament, K=3",
                    "crossover": "uniform",
-                   "mutation": "random ~25% of genes"},
-            "choices": {
-                "objective": "minimize mean total deaths (common random seeds)",
-                "genome": "[w_random, w_ring, w_burial, radius_raw, "
-                          "response_raw]; weights normalized to the fixed "
-                          "budget (cells); radius in [1,5]; response intensity "
-                          "in [0.2,1.0]; NO disease parameters in the genome",
-                "ring_keys_off": "DETECTED infectious cells only: a cell is "
-                                 "targetable detection_delay days after it "
-                                 "enters state I (never the seeded index "
-                                 "cells). This removes the previous omniscience.",
-                "detection_granularity": "per-infectious-cell (ring grown "
-                                         "around each detected I cell)",
-                "safe_burial_map": "rel_infectious_dead = 1 - burial_budget / "
-                                   "(size*size), clipped to [0,1]; full-grid "
-                                   "burial -> 0, linear in between",
-                "quick": bool(args.quick),
-            },
-        },
-        "parameter_citations": {
-            "detection_delay_days": {
-                "value": int(iv.DETECTION_DELAY_DAYS),
-                "citation": "WHO Ebola Response Team 2014 (NEJM), ref 8; "
-                            "related_work.md s2. Incubation ~11.4 d, mean "
-                            "onset-to-death ~7.5 d, infectious period ~9 d -- "
-                            "cases are found late. 4 days is a mid-range CHOICE "
-                            "within the onset-to-death window so a ring keyed "
-                            "to detection acts about halfway through a case's "
-                            "infectious life.",
-            },
-            "vaccine_efficacy": {
-                "value": float(iv.VACCINE_EFFICACY),
-                "citation": "Henao-Restrepo et al. 2015/2017 (Lancet), "
-                            "refs 17-18; related_work.md s4 and s8 table. Trial "
-                            "point estimate 100% with wide CI; project's "
-                            "adopted honest reading is very high but not "
-                            "certain, default 0.90. Each dose protects its cell "
-                            "with probability 0.90.",
-            },
-            "safe_burial_scaling": {
-                "mapping": "rel_infectious_dead = 1 - burial_budget_cells / "
-                           "(size*size), clipped to [0,1]",
-                "citation": "Tiffany et al. 2017 (PLoS NTD), ref 13; "
-                            "related_work.md s3. ~2.58 secondary cases per "
-                            "unsafe burial. The unsafe corpse is the sole "
-                            "driver of post-death transmission here, so scaling "
-                            "its infectiousness down by a fraction f removes ~f "
-                            "of those per-burial secondary cases; a 5-15% "
-                            "burial share removes a literature-consistent "
-                            "fraction without touching the frozen disease "
-                            "model.",
-            },
+                   "mutation": "random, mutation_percent_genes=20",
+                   "keep_elitism": 1, "ga_seed": 0,
+                   "pygad_version": ga["pygad_version"]},
+            "safe_burial_map": "rel_infectious_dead = 1 - burial_cells/(size*size)",
+            "std_convention": "sample standard deviation (ddof=1)",
         },
         "scenario_table": table,
-        "ga_convergence_history": [float(h) for h in history],
-        "ga_best": {
-            "genome": [float(g) for g in best_genome],
-            "decoded": best_decoded,
-            "training_score_mean_deaths": float(best_score),
-        },
-        "holdout": {
-            "random_baseline": holdout_random,
-            "combined_evolved": holdout_evolved,
-            "evolved_minus_random_mean": float(diff_mean),
-            "evolved_minus_random_std_random": float(
-                holdout_random["total_deaths"]["std"]),
-            "evolved_minus_random_std_evolved": float(
-                holdout_evolved["total_deaths"]["std"]),
-        },
+        "ga": ga,
+        "holdout": holdout,
+        "paired_comparisons": paired,
+        "runtime_seconds": round(time.time() - t0, 1),
     }
-    results_path = os.path.join(RESULTS_DIR, "ebola_ea_results_realistic.json")
-    with open(results_path, "w") as fh:
+    os.makedirs(cfg.RESULTS_DIR, exist_ok=True)
+    out = os.path.join(cfg.RESULTS_DIR, f"ebola_ea_results_{tag}.json")
+    with open(out, "w") as fh:
         json.dump(results, fh, indent=2)
-    print(f"\nsaved {results_path}")
+    print(f"saved {out}")
 
-    # ---- figures ----
-    # The grouped bar chart shows the base scenarios across all budgets;
-    # combined-evolved only exists at the primary budget, so the baseline-vs-
-    # evolved figure covers that comparison separately.
-    plot_scenarios = base_scenarios
-    fig_scenario_comparison(
-        table, plot_scenarios, fractions,
-        os.path.join(FIG_DIR, "ea_scenario_comparison_realistic_moore.png"))
-    fig_ga_convergence(
-        history,
-        os.path.join(FIG_DIR, "ea_ga_convergence_realistic_moore.png"))
-    fig_baseline_vs_evolved(
-        holdout_random, holdout_evolved,
-        os.path.join(FIG_DIR, "ea_baseline_vs_evolved_realistic_moore.png"))
-
-    print("\nDone.")
+    os.makedirs(cfg.FIG_DIR, exist_ok=True)
+    nice = {"moore": "Moore", "von_neumann": "von Neumann"}[nb]
+    fig_scenarios(table, fractions,
+                  f"Scenarios ({info.replace('_', ' ')}, {nice}, beta={beta}, "
+                  f"{n_scen} seeds)",
+                  os.path.join(cfg.FIG_DIR, f"ea_scenario_comparison_{tag}.png"))
+    fig_convergence(ga["history"],
+                    f"GA convergence ({info.replace('_', ' ')}, {nice}, 10% budget)",
+                    os.path.join(cfg.FIG_DIR, f"ea_ga_convergence_{tag}.png"))
+    fig_holdout(holdout,
+                f"Hold-out ({n_hold} unseen seeds, 10% budget, {nice})",
+                os.path.join(cfg.FIG_DIR, f"ea_baseline_vs_evolved_{tag}.png"))
+    print(f"done in {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

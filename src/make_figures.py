@@ -14,9 +14,7 @@ For each scenario it writes:
 
 Scenarios available now:
     none    -- no intervention
-    random  -- random vaccination of --budget fraction of cells
-(ring vaccination and safe burial scenarios will be added with the
-interventions module.)
+    random  -- random vaccination of --budget fraction of cells (90% efficacy)
 """
 
 from __future__ import annotations
@@ -30,7 +28,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import animation
 
-from ebola_ca import EbolaCA
+import config as cfg
+import interventions as iv
+from fitness import run_seed
 from panels import draw_grid_panel, draw_curve_panel, draw_stack_panel
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,24 +38,19 @@ FIG_DIR = os.path.join(PROJECT_ROOT, "figures")
 os.makedirs(FIG_DIR, exist_ok=True)
 
 
-def random_mask(size, fraction, rng):
-    n = size * size
-    budget = int(round(fraction * n))
-    flat = np.zeros(n, dtype=bool)
-    flat[rng.choice(n, size=budget, replace=False)] = True
-    return flat.reshape(size, size)
-
-
 def run_scenario(scenario, *, size, beta, neighbourhood, budget, seed):
-    rng = np.random.default_rng(seed)
-    immune_mask = None
-    if scenario == "random":
-        immune_mask = random_mask(size, budget, rng)
-    ca = EbolaCA(size=size, beta=beta, neighbourhood=neighbourhood,
-                 immune_mask=immune_mask, rng=rng)
-    out = ca.run(max_steps=365, record=True)
-    # build cumulative history snapshots for the animation
-    return out
+    """Run one outbreak with the SAME code path the experiments use.
+
+    Index cases, random-vaccination draws (90% efficacy) and disease draws all
+    come from ``fitness.run_seed``'s seed streams, so seed 2000 here is
+    scenario seed 0 of the experiments.
+    """
+    policy = iv.scenario_policy(scenario, size, iv.budget_cells(size, budget),
+                                radius=cfg.RING_RADIUS,
+                                response_intensity=cfg.RING_RESPONSE_INTENSITY)
+    return run_seed(policy, seed, size=size, beta=beta,
+                    neighbourhood=neighbourhood, max_steps=cfg.MAX_STEPS,
+                    record=True)
 
 
 def history_up_to(full_history, day):
@@ -119,12 +114,15 @@ def main():
                    default="all")
     p.add_argument("--neighbourhood", choices=["moore", "von_neumann"],
                    default="moore")
-    p.add_argument("--beta", type=float, default=0.0288)
+    p.add_argument("--beta", type=float, default=None,
+                   help="default: calibrated beta from results/calibration.json")
     p.add_argument("--budget", type=float, default=0.10)
-    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--seed", type=int, default=2000)
     p.add_argument("--size", type=int, default=50)
     p.add_argument("--no-gif", action="store_true", help="only save PNGs")
     args = p.parse_args()
+    if args.beta is None:
+        args.beta = cfg.beta_for(args.neighbourhood)
 
     scenarios = (["none", "random"] if args.scenario == "all"
                  else [args.scenario])
