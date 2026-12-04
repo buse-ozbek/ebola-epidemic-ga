@@ -1,0 +1,1133 @@
+%\documentclass[sigconf,nonacm,balance=false,10pt]{acmart}
+\documentclass[sigconf,nonacm,balance=false,10pt]{acmart}
+
+
+%\documentclass[sigconf,nonacm]{acmart}
+%\geometry{a4paper}
+\AtBeginDocument{\raggedbottom}
+
+
+%\renewcommand{\_}{\textunderscore\allowbreak}
+
+\begin{comment}
+\end{comment}
+
+\makeatletter
+\def\@titlefont{\LARGE\sffamily\bfseries}
+\def\@secfont{\bfseries\large\section@raggedright}
+\def\@subsecfont{\bfseries\normalsize\section@raggedright}
+\def\@authorfont{\large}
+\def\@affiliationfont{\normalsize}
+\makeatother
+
+
+
+% ---------------------------------------------------------------------------
+% Packages (acmart already loads graphicx, booktabs, amsmath, hyperref, xcolor)
+% ---------------------------------------------------------------------------
+
+\usepackage{parskip}
+
+\usepackage{float}
+\usepackage{xurl}  % allow long URLs to break across lines so they don't overflow the margin
+% \code{name_with_underscores}: typewriter text that may break after _ or =,
+% so long PyGAD option names cannot run into the margin. Type underscores
+% plainly (no backslash). Not for use inside \caption or \section.
+\DeclareUrlCommand\code{\urlstyle{tt}\def\UrlBreaks{\do\_\do\=}\def\UrlBigBreaks{}}
+\usepackage{tikz}
+\usepackage{siunitx}
+\usepackage{adjustbox} % shrinks a table only if it is wider than the column
+
+\usetikzlibrary{positioning,arrows.meta}
+\setlength{\emergencystretch}{1em} % avoids lines poking into the margin
+
+\graphicspath{{figures/}}
+
+% Visible placeholder for values that must come from the notebook.
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+
+% No ACM reference box, CCS concepts or ACM keyword line.
+\settopmatter{printacmref=false, printccs=false, printfolios=true} % printfolios=false removes page numbers
+
+
+% Running header: the author names on every page after the first, right-aligned,
+% as in Project 2. acmart sets its own header at \begin{document}, so this
+% override is queued to run right after it.
+\AtBeginDocument{%
+  \setlength{\footskip}{30pt}% gap between the text and the page number
+  \fancypagestyle{standardpagestyle}{%
+    \fancyhf{}%
+    \fancyhead[R]{\sffamily\footnotesize\shortauthors}%
+    \fancyfoot[C]{\footnotesize\thepage}%
+    \renewcommand{\headrulewidth}{0pt}%
+    \renewcommand{\footrulewidth}{0pt}%
+  }%
+  \pagestyle{standardpagestyle}%
+}
+
+
+% ---------------------------------------------------------------------------
+% Title and authors
+% ---------------------------------------------------------------------------
+\title{Evolving a Prevention-Budget Allocation Against a Spatial Ebola
+Outbreak: Can a Genetic Algorithm Beat Random Immunisation Under an
+Equal Budget?}
+
+\author{Buse Ozbek}
+\authornote{All authors contributed equally to this project.}
+%\email{buozb0490@hiof.no}
+\affiliation{%
+  \institution{Østfold University College}
+  \city{Halden}
+  \country{Norway}}
+
+\author{Dan Wanjohi}
+\authornotemark[1]
+%\email{dawan5921@hiof.no}
+\affiliation{%
+  \institution{Østfold University College}
+  \city{Halden}
+  \country{Norway}}
+
+\author{Shvan Nasser}
+\authornotemark[1]
+%\email{shvann@hiof.no}
+\affiliation{%
+  \institution{Østfold University College}
+  \city{Halden}
+  \country{Norway}}
+
+\renewcommand{\shortauthors}{Buse Ozbek, Dan Wanjohi, and Shvan Nasser}
+% --------------------
+% Abstract and keywords
+% --------------------
+\begin{abstract}
+We build a literature-calibrated SEIRD+V cellular automaton for an Ebola
+virus disease outbreak and use a genetic algorithm (GA) to evolve how a
+\emph{fixed} prevention budget is split across three interventions: random
+pre-outbreak vaccination, reactive ring vaccination, and safe burial. The GA
+may evolve only the policy, never the disease parameters. The transmission
+probability is calibrated so that one infectious case, together with its
+corpse, produces on average $R_0 = 1.8$ secondary infections, the measured
+West-Africa value. Under realistic interventions (a 4-day detection delay and
+90\% vaccine efficacy), the evolved policy cuts deaths on 30 unseen outbreaks
+from $54.9$ (random vaccination of the same budget) to $4.1$, about 93\% fewer,
+and does so far more reliably. It does not, however, improve on pure reactive
+ring vaccination: on the same 30 outbreaks the two give identical mean deaths
+(paired difference $0.0$, 95\% CI $-0.3$ to $0.3$). The GA finds this
+ring-dominated policy within two generations. Repeating the GA with ten
+different GA seeds shows that its training gains are partly over-fitting to
+the 12 training outbreaks: most runs reach a lower training score with
+policies that do worse on unseen outbreaks. In a perfect-information version
+of the problem the GA's best score is flat from the initial population,
+because a ring around the true index cases already reaches the floor set by
+the index cases' own deaths.
+\end{abstract}
+
+\keywords{Complex systems, cellular automaton, genetic algorithm, Ebola,
+epidemic modelling, intervention optimisation}
+
+\begin{document}
+%\input{titlepage}   % course front page
+
+\maketitle
+
+% ===========================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Public-health authorities facing an outbreak never have an unlimited budget.
+Doses, burial teams and contact tracers are scarce, so the practical question
+is not \emph{whether} to intervene but \emph{how to spend a fixed amount of
+effort} to save the most lives. This project treats that allocation decision as
+an optimisation problem on top of a spatial epidemic model, and asks whether an
+evolutionary algorithm can allocate a fixed prevention budget more effectively
+than the simplest reasonable policy, spreading the same budget at random.
+
+We build a spatial Susceptible--\allowbreak Exposed--\allowbreak Infectious--\allowbreak
+Recovered--\allowbreak Dead--\allowbreak Vaccinated
+(SEIRD+V) cellular automaton (CA) representing an Ebola virus disease (EVD)
+outbreak. Ebola is a good fit for a spatial model with a prevention budget: it
+spreads through close physical contact rather than through the air, it is highly
+lethal and, unusually, \emph{the dead remain infectious} until they are
+safely buried, which is a documented major transmission route
+\cite{legrand2007,tiffany2017}. That feature gives us a disease-specific
+intervention (safe burial) alongside the generic one (vaccination), so the
+budget-allocation problem has genuine structure.
+
+On top of the model we run a genetic algorithm (GA) that evolves \emph{how a
+fixed budget is split and placed} across three interventions, random
+pre-outbreak vaccination, reactive ring vaccination around detected cases, and
+safe burial, and we compare the evolved policy against random vaccination of
+the same budget. Disease parameters are taken from the Ebola literature and the
+transmission probability is calibrated so the model's \emph{emergent} basic
+reproduction number matches the measured West-Africa value ($R_0 \approx 1.8$;
+\cite{who2014}). The GA may evolve only the \emph{policy}; it cannot touch the
+disease parameters, which keeps the comparison fair.
+
+\paragraph{Contributions:}
+This work makes four contributions:
+\begin{enumerate}
+  \item A SEIRD+V cellular automaton for Ebola with an explicit
+  infectious-corpse state, in which the per-contact transmission probability is
+  calibrated against the \emph{full} first generation of a single case
+  ($R_0 = 1.80$).
+  \item A fixed-budget intervention layer with three levers, random
+  vaccination, reactive ring vaccination with a detection delay and imperfect
+  vaccine, and safe burial, run through one shared code path.
+  \item A genetic algorithm (PyGAD) that evolves the budget allocation,
+  compared with random vaccination and with each single lever on matched
+  outbreaks, using paired statistics, a disjoint hold-out set and ten repeated
+  GA runs.
+  \item Two negative findings we consider informative: the evolved policy only
+  matches pure ring vaccination, and part of the GA's training improvement is
+  over-fitting to its training outbreaks; a perfect-information version of the
+  problem leaves the GA nothing to search at all.
+\end{enumerate}
+
+\paragraph{Outline:}
+Section~\ref{sec:problem} states the research question and the problem type.
+Section~\ref{sec:related} places the work among epidemic CA models and
+immunisation-optimisation studies. Section~\ref{sec:model} describes the
+cellular automaton and its calibration. Section~\ref{sec:method} describes the
+interventions and the genetic algorithm. Section~\ref{sec:experiments} sets out
+the experimental setup. Section~\ref{sec:results} reports the scenario tables,
+GA convergence and repeats, and the hold-out comparison.
+Section~\ref{sec:discussion} interprets the results. Section~\ref{sec:limits}
+states the limitations and Section~\ref{sec:future} the future work.
+
+% ===========================================================================
+\section{Problem Definition}
+\label{sec:problem}
+
+\subsection{Task and Problem Type}
+\textbf{Research question.} On a spatial SEIRD cellular automaton modelling an
+Ebola outbreak with post-death transmission, can a genetic algorithm that
+allocates a \emph{fixed} prevention budget across intervention types reduce
+total deaths more than spending the same budget on simple random vaccination?
+
+This is a \textbf{stochastic, single-objective optimisation} problem. The
+objective is to minimise the mean number of total deaths an outbreak produces.
+The decision variable is a \emph{policy}: how to divide a fixed budget (a number
+of ``intervention cells'' equal to a percentage of the grid) among the available
+levers, plus two tuning parameters for the reactive lever. The objective is
+stochastic because each outbreak is a different random realisation, so a policy
+must be scored as an \emph{average over many outbreaks}. The optimisation is
+\textbf{constrained}: the total budget is fixed, so assigning more to one lever
+leaves less for another.
+
+\subsection{Baseline and Proposed Version}
+The \textbf{baseline} is random vaccination: immunise randomly chosen cells
+before the outbreak, using the whole budget. This is the standard simple fixed
+strategy the brief asks us to compare against. The \textbf{proposed version} is
+the GA-evolved allocation: the same total budget, split across random
+vaccination, reactive ring vaccination and safe burial, with the split and ring
+parameters chosen by the GA to minimise mean deaths. Both are scored on the same
+outbreaks and under the same budget; Section~\ref{sec:protocol} states exactly
+what ``same budget'' means for the reactive lever.
+
+% ===========================================================================
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Compartmental and spatial epidemic models:}
+The SEIRD family descends
+from the deterministic SIR model of Kermack \& McKendrick \cite{kermack1927};
+adding a latent \emph{Exposed} compartment is standard for diseases with an
+incubation period \cite{anderson1991}, and treating the Ebola \emph{Dead} as a
+distinct infectious class is justified by Legrand et al.\ \cite{legrand2007}.
+Cellular-automaton and lattice models are an established spatial alternative to
+mean-field ordinary differential equations, reproducing SIR-type dynamics while
+capturing local spatial structure
+\cite{fuentes1999,sirakoulis2000,white2007}.
+
+\paragraph{Ebola parameters and interventions:}
+The 2013--2016 West Africa epidemic
+is well documented: $R_0 \approx 1.7$--$2.0$, incubation $\approx 6$--$12$ days,
+an infectious period of roughly one to two weeks, and a case fatality rate near
+70\% \cite{who2014,velasquez2015}. Post-death transmission is strongly
+evidenced, a single traditional funeral seeded dozens of cases
+\cite{cdc2015funeral}, and an unsafe burial causes on the order of 2.6 secondary
+cases \cite{tiffany2017}. Ring vaccination with rVSV-ZEBOV showed a 100\% point
+estimate (with a wide confidence interval) in the Guinea trial
+\cite{henao2015,henao2017}.
+
+\paragraph{Optimising immunisation:}
+Genetic and evolutionary algorithms have been
+applied to vaccine allocation and network immunisation
+\cite{patel2005,sanders2018}. The theoretical backdrop is the
+targeted-versus-random immunisation result: targeting high-degree nodes beats
+random immunisation \cite{pastor2002,cohen2003}. On a regular lattice the
+analogous phenomenon is \emph{site percolation}: removing (vaccinating) a large
+enough fraction of sites fragments the lattice so the infection cannot
+percolate, with a threshold $p_c \approx 0.593$ for the 2-D square lattice
+\cite{newman2000,stauffer1994}.
+
+
+% ===========================================================================
+\section{Model}
+\label{sec:model}
+
+\subsection{States and Local Rules}
+Each cell of a $50\times50$ lattice is one individual in one of seven states:
+Susceptible (S), Exposed (E, infected but not yet infectious), Infectious (I),
+Recovered (R, immune), Dead (D, a corpse that is \emph{still infectious}),
+Vaccinated (V, immune) and Buried (B, a buried, inert corpse). One time step is
+one day and the update is synchronous:
+\begin{enumerate}
+  \item \textbf{S $\rightarrow$ E:} A susceptible cell becomes exposed with
+  probability $1-(1-\beta)^{k}$, where $k$ is its number of infectious
+  neighbours. Live infectious cells (I) count fully and unsafe corpses (D)
+  count with weight $r_D$ (1 without safe burial), encoding Ebola's post-death
+  transmission.
+  \item \textbf{E $\rightarrow$ I:} With probability $1/9$ per day, so the
+  incubation period is geometric with mean 9 days.
+  \item \textbf{I $\rightarrow$ D or I $\rightarrow$ R:} With probability
+  $1/9$ per day the infectious period ends (geometric, mean 9 days); the cell
+  then dies with probability equal to the case fatality rate (CFR $= 0.70$)
+  and otherwise recovers.
+  \item \textbf{D $\rightarrow$ B:} A corpse stays infectious for exactly 3
+  days and is then buried. Safe burial does not shorten this window; it lowers
+  $r_D$ (Section~\ref{sec:method}).
+  \item \textbf{R, V, B:} Never change.
+\end{enumerate}
+The neighbourhood is the 8-cell Moore neighbourhood and the lattice has hard
+(non-periodic) edges, so border cells have fewer neighbours. Each outbreak
+starts from three infectious index cases placed on three distinct cells drawn
+uniformly at random. An outbreak runs until no E, I or D cell remains.
+Interactions are strictly local; the global epidemic pattern is an emergent
+consequence of these local rules, the defining property of a complex system.
+
+\subsection{Emergent Spatial Dynamics}
+\label{sec:emergent}
+Because the rules are local, the outbreak does not spread as a uniform wave over
+the whole grid. Instead it forms \emph{clusters}: an index case infects its
+immediate neighbours, those infect theirs, and a compact patch of Exposed and
+Infectious cells grows outward behind a thin active front, leaving Recovered and
+Buried cells in its wake (visible in the no-intervention panel of
+Figure~\ref{fig:pycx}). With $R_0 = 1.8$ the front advances slowly and every
+outbreak dies out before reaching the whole lattice: over 30 seeds with no
+intervention, the mean toll is 118 deaths out of 2500 (range 1 to 414), and
+outbreaks last 352 days on average (longest 782).
+
+This clustered, slow-front behaviour is why Ebola suits a spatial intervention
+study. Transmission is contact-local, so the places that matter are the edges of
+active clusters; a strategy that can act \emph{there} should beat one that
+spreads effort uniformly across a grid that is mostly never touched.
+Section~\ref{sec:results} confirms that intuition.
+
+\subsection{What Evolution Changes and What It Does Not}
+The GA may change \textbf{only the prevention policy}: the allocation of a fixed
+budget across interventions and the tuning of the reactive lever
+(Section~\ref{sec:method}). It cannot change any disease parameter: $\beta$,
+the incubation and infectious durations, the CFR and the corpse window are all
+frozen. Any improvement is therefore a \emph{better way to spend a fixed budget
+against a fixed disease}, which rules out the degenerate ``evolve the disease
+away'' outcome.
+
+\subsection{Calibration: From \texorpdfstring{$\beta$}{beta} to an Emergent \texorpdfstring{$R_0$}{R0}}
+\label{sec:calibration}
+In a cellular automaton the per-contact transmission probability $\beta$ is an
+internal lattice quantity with no direct epidemiological meaning \cite{white2007}.
+The measurable quantity is $R_0$, the expected number of secondary infections
+caused by one infectious individual in a fully susceptible population. We
+therefore \emph{calibrate}. One infectious cell is placed in the centre of an
+all-susceptible grid. Every cell it exposes is held in state E for the rest of
+the measurement, so no secondary case ever becomes infectious and every exposure
+is attributable to the index case. When the index case has recovered, or died
+and been buried, we count the exposed cells. The mean over 2000 runs is $R_0$,
+including transmission from the corpse. We binary-search $\beta$ until this
+equals 1.8 \cite{who2014}, which gives $\beta = 0.0246$ and a measured
+$R_0 = 1.80$ (standard error 0.04).
+
+Holding secondaries in E matters. Stopping the count as soon as the first
+secondary case becomes infectious, an easy shortcut, cuts most index cases'
+infectious lives short. With that shortcut, $\beta = 0.0288$ appears to give
+$R_0 = 1.81$, but its full first generation is $R_0 = 2.06$.
+
+The same runs measure how much transmission comes from corpses. Counting the
+exposures made while the index case is an unsafe corpse, each death causes
+0.44 secondary cases on average (standard error 0.02), so corpses account for
+about 0.31 of the 1.8, or 17\%. This is well below the 2.58 secondary cases per
+unsafe burial estimated by Tiffany et al.\ \cite{tiffany2017}: the 3-day corpse
+window is our choice and is \emph{not} calibrated to that figure.
+Table~\ref{tab:params} lists the parameter set.
+
+\begin{table}[!htb]
+\centering
+\caption{Model parameters and their sources. ``Calibrated'' means tuned so an
+emergent quantity matches a literature target; ``model'' means our choice.}
+\label{tab:params}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Parameter & Value & Type & Source \\
+\midrule
+Grid / neighbourhood & $50\times50$, Moore (8), hard edges & model & \cite{white2007,sirakoulis2000} \\
+Target $R_0$ & 1.8 & literature & \cite{who2014} \\
+$\beta$ (per-contact) & 0.0246 $\rightarrow R_0 = 1.80$ & calibrated & Sec.~\ref{sec:calibration} \\
+Incubation (E) & geometric, mean 9 days & literature & \cite{who2014,velasquez2015} \\
+Infectious (I) & geometric, mean 9 days & literature & \cite{velasquez2015,who2014} \\
+CFR (I$\rightarrow$D vs I$\rightarrow$R) & 0.70 & literature & \cite{who2014} \\
+Corpse-infectious window & 3 days (0.44 cases/death) & model & cf.\ \cite{tiffany2017}: 2.58 \\
+Initial infectious cells & 3, uniform random & model & n/a \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+% ===========================================================================
+\section{Interventions and the Genetic Algorithm}
+\label{sec:method}
+
+\subsection{Three Interventions, One Fixed Budget}
+The budget is a number of ``intervention cells'' equal to a percentage of the
+2500-cell grid; we report 5\%, 10\% and 15\% (125, 250 and 375 cells). A
+policy splits the budget into three integer shares that always sum to exactly
+the budget. The three levers are:
+\begin{enumerate}
+  \item \textbf{Random vaccination (the baseline):} Before the outbreak, the
+  random share buys doses for that many distinct cells chosen uniformly at
+  random. Each dose protects its cell with probability equal to the vaccine
+  efficacy (0.90); a dose that lands on an index case is wasted.
+  \item \textbf{Reactive ring vaccination:} During the outbreak, a case is
+  \emph{detected} once it has been infectious for the detection delay (4 days)
+  and is still infectious. On each day, susceptible cells within Chebyshev
+  distance $r$ (the ring radius) of that day's newly detected cases are
+  vaccinated nearest first, each dose protecting with probability 0.90
+  \cite{henao2015,henao2017}. At most a fraction $q$ (the response intensity)
+  of the ring share may be spent on a single day. Because the infectious period
+  is geometric, a case is still infectious after 4 days with probability
+  $(8/9)^4 = 0.62$, so 38\% of cases are never detected. The ring share is a
+  \emph{cap}: doses are used only when detected cases have susceptible
+  neighbours, so a contained outbreak can end with ring doses unspent.
+  \item \textbf{Safe burial:} The burial share lowers the infectiousness of
+  every unsafe corpse to $r_D = 1 - b_{\text{burial}}/2500$; the 3-day corpse
+  window is unchanged. This linear mapping is our modelling choice: making
+  corpses harmless would take the whole grid's budget, so a 10\% burial share
+  removes only 10\% of corpse infectiousness.
+\end{enumerate}
+Table~\ref{tab:ivcites} gives the basis for each realism parameter.
+
+\begin{table*}[t]
+\centering
+\caption{Intervention parameters and their basis.}
+\label{tab:ivcites}
+\begin{tabular}{@{}p{3.1cm}p{3.4cm}p{9.8cm}@{}}
+\toprule
+Lever parameter & Value & Basis \\
+\midrule
+Detection delay & 4 days &
+\cite{who2014}: onset-to-death $\approx 7.5$\,d, infectious period $\approx 9$\,d,
+cases are found late. 4 days is our choice within that window. \\
+Vaccine efficacy & 0.90 &
+\cite{henao2015,henao2017}: trial point estimate 100\% with a wide CI; we adopt
+a high-but-not-certain 0.90. \\
+Safe-burial mapping & $r_D = 1 - b_{\text{burial}}/2500$ &
+Our choice. \cite{tiffany2017} ($\approx 2.58$ secondary cases per unsafe
+burial) motivates having a corpse lever but does not determine this slope. \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{The Genetic Algorithm}
+\label{sec:ga}
+The GA (PyGAD 3.9.2) evolves a five-gene genome:
+\[
+[\,w_{\text{random}},\; w_{\text{ring}},\; w_{\text{burial}},\;
+\text{radius\_raw},\; \text{response\_raw}\,].
+\]
+All five genes are initialised uniformly in $[0,1]$ and kept in $[0,1]$. The
+first three genes are clipped to be non-negative, normalised to sum to 1, and
+split into integer cell counts by a largest-remainder method so the three shares
+sum to exactly the budget. The fourth gene maps linearly (then rounds) to an
+integer ring radius $r \in [1,5]$. The fifth gene maps linearly to a response
+intensity $q \in [0.2,1.0]$. The genome contains \textbf{no disease
+parameters}.
+
+Parents are chosen by \textbf{tournament selection} with tournament size
+$K=3$, with \code{num_parents_mating}~$=12$ for a population of 24. Parents
+are recombined by \textbf{uniform crossover}. Offspring undergo \textbf{random
+mutation} with \code{mutation_percent_genes}\,$=20$, so one of the five genes
+per offspring is replaced by a new random value from $[0,1]$. We set
+\code{keep_elitism}\,$=1$ explicitly (it is also PyGAD's default), so each new
+generation is the best solution so far plus 23 offspring; with elitism active,
+PyGAD ignores \code{keep_parents}. PyGAD maximises fitness, so we pass it the
+negative mean deaths over the 12 training outbreaks. Because those outbreaks are
+fixed, a genome's fitness is deterministic. Table~\ref{tab:ga} lists the
+settings.
+
+\begin{table}[!htb]
+\centering
+\caption{Genetic-algorithm settings (PyGAD 3.9.2).}
+\label{tab:ga}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Setting & Value \\
+\midrule
+Population (\texttt{sol\_per\_pop}) & 24 \\
+Generations & 25 \\
+Genome & 5 genes, each init.\ uniform in $[0,1]$ \\
+Parent selection & tournament, $K = 3$ \\
+Parents mating (\texttt{num\_parents\_mating}) & 12 \\
+Crossover & uniform \\
+Mutation & random, \texttt{mutation\_percent\_genes}\,$=20$ \\
+ & (1 of 5 genes per offspring) \\
+Elitism & \texttt{keep\_elitism}\,$=1$ (\texttt{keep\_parents} ignored) \\
+Fitness & $-$mean deaths over 12 training outbreaks \\
+GA random seed & 0 (main run); 0--9 (repeats) \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+% ===========================================================================
+\section{Experimental Setup}
+\label{sec:experiments}
+
+This section fixes how the model and the GA are exercised, so every number in
+Section~\ref{sec:results} can be reproduced from the code.
+
+\subsection{Scenarios}
+We compare five scenarios at a matched budget and on matched outbreaks:
+\emph{none} (no intervention), \emph{random} (the whole budget on random
+vaccination), \emph{ring} (the whole budget on reactive ring vaccination with a
+fixed radius $r = 3$ and response intensity $q = 0.5$), \emph{safe\_burial}
+(the whole budget on burial), and \emph{combined-evolved} (the GA's best
+genome). All five run through the same simulation function. The GA is trained
+at the 10\% budget (250 cells), our primary operating point; the four fixed
+scenarios are also run at 5\% and 15\%.
+
+\subsection{Protocol and Reproducibility}
+\label{sec:protocol}
+
+\paragraph{Common random numbers:}
+Outbreak seed $j$ is split into three independent random streams: one places
+the three index cases, one drives every intervention draw (which cells random
+vaccination picks, whether each dose works), and one drives the disease. The
+disease stream consumes the same amount of randomness every day whatever the
+policy does. On a given seed every policy therefore faces the same index cases
+\emph{and} the same daily random numbers for transmission and disease
+progression, and the per-seed outcomes of two policies are paired.
+
+\paragraph{Three disjoint seed sets:}
+A \emph{training} set of 12 seeds (seeds 1000--1011) is used only for the GA's
+fitness. A \emph{scenario} set of 30 seeds (2000--2029) produces the scenario
+tables. A \emph{hold-out} set of 30 seeds (9000--9029), never used in training,
+produces the final comparison.
+
+\paragraph{What ``same budget'' means:}
+Every policy's three shares sum to exactly the budget. The random and burial
+shares are spent in full. The ring share is an upper limit on doses: ring
+vaccination uses only as many as detected cases call for, and we report the
+doses actually used. The comparison is therefore ``the same resource made
+available'', not ``the same number of doses administered''.
+
+\paragraph{Run length:}
+Every outbreak runs until no Exposed, Infectious or unburied Dead cell remains.
+A 5000-day safety limit exists in the code; no reported run reached it (the
+longest lasted 1077 days).
+
+\paragraph{Statistics:}
+Each table cell is a mean $\pm$ sample standard deviation over 30 outbreaks.
+Comparisons between two policies use the 30 per-seed differences: we report the
+mean difference with a percentile-bootstrap 95\% confidence interval (10\,000
+resamples) and a two-sided sign-flip permutation test (100\,000 permutations).
+The GA is itself stochastic, so we also repeat the full evolution with GA seeds
+0--9 (Section~\ref{sec:repeats}).
+
+\paragraph{Code and data:}
+\code{calibrate.py} produces the calibration; \code{experiments.py} produces
+the scenario tables, GA run, hold-out and paired tests for one lattice and
+information setting; \code{ga_repeats.py} and \code{overfit_check.py} produce
+Section~\ref{sec:repeats}. Each script writes a JSON file in \code{results/}
+holding every per-seed outcome behind the numbers reported here.
+
+\subsection{What We Measure}
+The \textbf{objective} is total deaths out of the 2500 individuals, which the GA
+minimises. As \emph{secondary} outcomes we record the peak number of
+simultaneously infectious cells, the outbreak duration in days, and the ring
+doses actually used.
+
+% ===========================================================================
+\section{Results}
+\label{sec:results}
+
+The \textbf{realistic} version (4-day detection delay, 0.90 efficacy) on the
+Moore lattice is the main result. Section~\ref{sec:perfect} contrasts it with a
+\textbf{perfect-information} version and Section~\ref{sec:neighbourhood} with
+the von Neumann lattice.
+
+\subsection{Scenario Table: Realistic Version}
+\label{sec:scenario}
+Figure~\ref{fig:pycx} shows one outbreak (seed 2001) under each scenario. With
+no intervention, active infection clusters are still burning on day 156. Random
+vaccination scatters protection across the grid but the same cluster still
+grows. Reactive ring vaccination wraps the outbreak in a block of vaccinated
+cells and the outbreak is over by day 44. The evolved policy does the same,
+with a few scattered pre-outbreak doses visible elsewhere.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{ea_pycx_scenarios_moore.png}
+\caption{One outbreak (seed 2001, 10\% budget, Moore, $\beta = 0.0246$) under
+four scenarios. Top row: day 156, the no-intervention infectious peak. Bottom
+row: ring vaccination and the evolved policy had ended the outbreak by day 44,
+so their final grids are shown. Colours: green = Susceptible, orange = Exposed,
+red = Infectious, blue = Recovered, black = Dead (infectious), purple =
+Vaccinated, grey = Buried.}
+\Description{Four lattice snapshots of the same outbreak, one per scenario: no
+intervention, random vaccination, ring vaccination and the GA-evolved policy.}
+\label{fig:pycx}
+\end{figure*}
+
+Table~\ref{tab:scenario} gives mean $\pm$ standard deviation of total deaths over
+the 30 scenario seeds at the 10\% budget.
+
+\begin{table}[!htb]
+\centering
+\caption{Realistic version, 10\% budget, Moore, $R_0 = 1.8$, 30 seeds. Total
+deaths out of 2500 individuals.}
+\label{tab:scenario}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Scenario & Total deaths (mean $\pm$ std) \\
+\midrule
+No intervention & $118.2 \pm 111.9$ \\
+Random vaccination (baseline) & $52.1 \pm 46.3$ \\
+Ring vaccination & $4.5 \pm 1.8$ \\
+Safe burial & $114.4 \pm 104.1$ \\
+\textbf{Combined (GA-evolved)} & $\mathbf{4.5 \pm 1.9}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three things stand out. First, \textbf{random vaccination helps but is weak}:
+paired with the same outbreaks, it saves 66.1 deaths relative to no
+intervention (95\% CI 41.2 to 93.6), but still leaves a large and highly variable
+toll. Second, \textbf{safe burial has no detectable effect} on this lattice: the
+paired difference from no intervention is $-3.8$ deaths (95\% CI $-11.4$ to
+$5.2$, $p = 0.43$). Third, \textbf{targeting is what works}: reactive ring
+vaccination cuts mean deaths to 4.5, and the evolved policy gives the same 4.5
+(paired difference $+0.03$, 95\% CI $-0.27$ to $0.37$).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.72\textwidth]{ea_scenario_comparison_realistic_moore.png}
+\caption{Total deaths per scenario at 5\%, 10\% and 15\% budgets (realistic
+version, Moore, 30 seeds, error bars = 1 standard deviation).}
+\Description{Grouped bar chart of mean total deaths per scenario at three budget
+levels on the Moore lattice, with standard-deviation error bars.}
+\label{fig:scenario}
+\end{figure*}
+
+\subsection{How the Budget Changes the Picture}
+\label{sec:budget}
+Table~\ref{tab:budget} and Figures~\ref{fig:scenario} and~\ref{fig:budget}
+give all three budgets.
+
+\begin{table}[!htb]
+\centering
+\caption{Total deaths (mean $\pm$ std over 30 seeds) by scenario and budget,
+realistic version, Moore. The GA was run at the 10\% budget only. The
+no-intervention row is the same outbreaks at every budget.}
+\label{tab:budget}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Scenario & 5\% & 10\% & 15\% \\
+\midrule
+No intervention & $118.2 \pm 111.9$ & $118.2 \pm 111.9$ & $118.2 \pm 111.9$ \\
+Random vacc. & $69.8 \pm 71.6$ & $52.1 \pm 46.3$ & $39.0 \pm 33.4$ \\
+Ring vacc. & $4.5 \pm 1.9$ & $4.5 \pm 1.8$ & $4.5 \pm 1.8$ \\
+Safe burial & $117.9 \pm 108.2$ & $114.4 \pm 104.1$ & $118.3 \pm 112.5$ \\
+Combined (evolved) & n/a & $4.5 \pm 1.9$ & n/a \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\paragraph{Random vaccination improves steadily with budget:}
+Mean deaths fall from 69.8 to 52.1 to 39.0 as the budget grows from 5\% to
+15\%, and the saving relative to no intervention is significant at every budget
+(paired 95\% CIs exclude zero). Even 15\% is far below the site-percolation
+threshold, so each extra random dose thins transmission a little more without
+ever cutting the lattice into isolated pieces.
+
+\paragraph{Ring vaccination is limited by the outbreak, not the budget:}
+Mean deaths are 4.5 at every budget. Pure ring vaccination used on average 96,
+120 and 122 doses at the 5\%, 10\% and 15\% budgets (out of 125, 250 and 375).
+Only at 5\% did the cap bind, in 9 of the 30 outbreaks, and even there deaths
+did not rise. Extra budget above about 120 doses has nothing to buy, because a
+ring needs only enough doses to surround each detected case.
+
+\paragraph{Safe burial has no detectable effect at these budgets:}
+Its means (117.9, 114.4, 118.3) are indistinguishable from no intervention; at
+every budget the paired 95\% CI includes zero. This follows from two modelling
+choices rather than showing that burial is ineffective. Corpses carry only
+about 17\% of transmission in our model (0.44 cases per death against the 2.58
+measured by Tiffany et al.\ \cite{tiffany2017}), and a 10\% burial share removes
+only 10\% of that. Together these lower $R_0$ by roughly $0.1 \times 0.31
+\approx 0.03$, too small to see against outbreak-to-outbreak variation.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.5\textwidth]{ea_budget_sweep_realistic_moore.png}
+\caption{Mean total deaths versus budget per scenario, realistic version, Moore,
+30 seeds, error bars = 1 standard deviation. Random vaccination declines
+steadily; ring is flat at 4.5; burial overlaps no intervention; the evolved
+policy (10\% only) sits with ring.}
+\Description{Line plot of mean total deaths against budget for each scenario,
+with standard-deviation error bars and a single point for the evolved policy at
+10\%.}
+\label{fig:budget}
+\end{figure*}
+
+\subsection{Beyond Deaths: Peak Burden and Outbreak Duration}
+\label{sec:peakdur}
+Table~\ref{tab:peakdur} gives the secondary outcomes at the 10\% budget.
+
+\begin{table}[!htb]
+\centering
+\caption{Peak simultaneous infectious cells and outbreak duration (days) by
+scenario, realistic version, Moore, 10\% budget, 30 seeds (mean).}
+\label{tab:peakdur}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Scenario & Peak infectious & Duration (days) \\
+\midrule
+No intervention & 11.0 & 352 \\
+Random vacc. & 7.2 & 231 \\
+Ring vacc. & 3.5 & 39 \\
+Safe burial & 10.5 & 355 \\
+Combined (evolved) & 3.4 & 38 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The targeted strategies also change the \emph{shape} of the epidemic. Ring and
+the evolved policy cut the peak infectious count from 11 to under 4 and shorten
+the outbreak from about 350 days to under 40. A short, low-peak outbreak needs
+far less response capacity (beds, teams, doses over time) than a long
+smouldering one. Random vaccination is intermediate (peak 7, 231 days), and safe
+burial leaves both close to no intervention.
+
+\subsection{Training Behaviour: What Does the GA Find?}
+\label{sec:curves}
+The GA's best training score falls from 3.67 deaths in the initial population
+to 3.50 after one generation and 3.42 after two, then stays flat for the
+remaining 23 generations (Figure~\ref{fig:conv}). The final genome assigns 117
+cells to ring vaccination (radius 3, intensity 0.41), 127 to burial and 6 to
+random vaccination. This is not a balanced mixture. The ring share is close to
+the roughly 120 doses that pure ring vaccination actually uses
+(Section~\ref{sec:budget}), and the rest is parked in safe burial, which has no
+detectable effect. In effect the GA rediscovers ring vaccination. That it never
+improves after generation 2, despite 23 more generations of search, suggests
+there is little left to find on the training outbreaks.
+
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth]{ea_ga_convergence_realistic_moore.png}
+\caption{GA convergence (best mean training deaths, realistic version, Moore,
+GA seed 0; generation 0 is the initial population). The score falls
+$3.67 \rightarrow 3.42$ in two generations and is then flat.}
+\Description{Line plot of the best mean training deaths per GA generation,
+falling from 3.67 to 3.42 by generation 2 and then flat.}
+\label{fig:conv}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth]{ea_baseline_vs_evolved_realistic_moore.png}
+\caption{Hold-out comparison on 30 unseen seeds (Moore, 10\% budget, error bars
+= 1 standard deviation): random baseline $54.9 \pm 37.9$, pure ring
+$4.1 \pm 1.9$, GA-evolved $4.1 \pm 1.9$ deaths.}
+\Description{Bar chart of mean total deaths on 30 unseen seeds for random
+vaccination, ring vaccination and the GA-evolved policy.}
+\label{fig:holdout}
+\end{minipage}
+\end{figure*}
+
+\subsection{Hold-Out: Evolved Versus Random on Unseen Outbreaks}
+\label{sec:holdout}
+On the 30 hold-out seeds, which the GA never saw, the evolved policy gives
+$4.1 \pm 1.9$ deaths against the random baseline's $54.9 \pm 37.9$
+(Figure~\ref{fig:holdout}). The paired saving is \textbf{50.8 deaths} (95\% CI
+37.9 to 64.1, $p < 0.001$), about 93\% fewer than random under the same budget.
+The evolved policy had fewer deaths on 28 of the 30 outbreaks and tied on the
+other two. It is also far more \emph{reliable}: its standard deviation is 1.9
+against random's 37.9. Pure ring vaccination, scored on the same hold-out
+seeds, gives exactly the same mean ($4.1 \pm 1.9$; paired difference $0.0$,
+95\% CI $-0.27$ to $0.27$; evolved better on 5 seeds, ring on 5, 20 ties).
+
+\subsection{Repeating the GA: Stability and Over-Fitting}
+\label{sec:repeats}
+The initial population, tournaments, crossover and mutation all depend on the
+GA's own random seed, so one GA run is one sample. We repeated the full
+evolution with GA seeds 0--9 (seed 0 is the main run), keeping everything else
+fixed, and scored each final policy on the 30 hold-out seeds as well
+(Table~\ref{tab:garepeats}, Figure~\ref{fig:garepeats}).
+
+\begin{table}[!htb]
+\centering
+\caption{The GA repeated with 10 GA seeds (realistic, Moore, 10\% budget, 12
+training seeds). Mean $\pm$ std over the 10 runs.}
+\label{tab:garepeats}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Quantity & Mean $\pm$ std (10 runs) \\
+\midrule
+Final training score (mean deaths) & $3.21 \pm 0.08$ \\
+Hold-out mean deaths (30 seeds) & $6.41 \pm 2.18$ \\
+$w_{\text{random}}$ (fraction) & $0.18 \pm 0.16$ \\
+$w_{\text{ring}}$ (fraction) & $0.62 \pm 0.17$ \\
+$w_{\text{burial}}$ (fraction) & $0.20 \pm 0.17$ \\
+Ring radius & $3.9 \pm 0.6$ \\
+Response intensity & $0.64 \pm 0.23$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\columnwidth]{ea_ga_repeats_moore.png}
+\caption{The GA repeated with 10 GA seeds (Moore, 10\% budget). Left: final
+training score (circles) and hold-out score (squares) of each run's best
+policy, with mean lines and $\pm$1 std bands. Right: spread of the evolved
+budget fractions.}
+\Description{Two panels: per-run training and hold-out scores for 10 GA seeds
+with mean lines and standard-deviation bands, and box plots of the three
+budget fractions across runs.}
+\label{fig:garepeats}
+\end{figure}
+
+Every run puts the largest share on ring vaccination ($w_{\text{ring}} = 0.62
+\pm 0.17$), so the ring-dominated policy is a stable outcome. The training
+scores are also tight ($3.21 \pm 0.08$), and nine of the ten runs end below the
+main run's 3.42. The hold-out scores tell a different story. They range from
+4.0 to 9.3 (mean $6.41 \pm 2.18$), and five runs do clearly worse on unseen
+outbreaks than pure ring vaccination's 4.1 (7.6 to 9.3 deaths). Four of
+those five chose a radius-4 ring and the fifth radius 5. A wider ring spends
+more doses per detected case: in these five runs the ring share ran out in 12
+to 17 of the 30 hold-out outbreaks, and some of those outbreaks escaped (up to
+98 deaths). The radius-4 runs that generalised well had ring shares of 190
+cells or more and never exceeded 9 deaths.
+
+A second sign of over-fitting is that seven of the ten runs spend
+\emph{exactly} 30 cells on random vaccination. Because the seeds are fixed, the
+random-vaccination cells chosen for a given number of doses are the same every
+time a policy is scored. To test whether 30 is special, we took run 2's policy
+and varied only the random share from 24 to 36 cells, with the ring share
+absorbing the difference. At 30 random doses the training score is 3.17; at
+every other value from 24 to 36 it is between 3.50 and 3.92. On the hold-out
+seeds the score is flat (3.83 to 4.10) across the same range. The 30-dose mask
+happens to block something in one of the 12 training outbreaks, and the GA
+exploits that. With only 12 fixed training outbreaks, part of the GA's
+apparent improvement is fitted to those outbreaks rather than learned. The main
+run (GA seed 0) happened to end on a policy that generalises as well as pure
+ring vaccination.
+
+\subsection{The Honest Result}
+\label{sec:honest}
+The evolved policy \textbf{clearly beats the random baseline, no intervention,
+and burial-only}, and the advantage over random holds on unseen outbreaks. It
+does \textbf{not} beat the best single lever: pure reactive ring vaccination
+gives the same deaths on both the scenario and hold-out seeds. Across repeated
+runs, the GA reliably leans on ring vaccination, but with 12 training outbreaks
+it does not reliably find a policy as good as pure ring. The defensible claim
+is: \emph{an evolved budget allocation substantially outperforms random
+vaccination under the same budget, by rediscovering targeted ring vaccination;
+it does not improve on ring vaccination itself.}
+
+\subsection{The Perfect-Information Version, Side by Side}
+\label{sec:perfect}
+To show what realistic friction does, we re-ran the whole pipeline with
+perfect information: no detection delay (every case, including the index
+cases, is detected the day it becomes infectious) and a perfect vaccine
+(efficacy 1.0 for random and ring doses). Everything else, including the burial
+mapping, is unchanged (Table~\ref{tab:perfect}).
+
+\begin{table}[!htb]
+\centering
+\caption{Perfect-information versus realistic version, total deaths (mean $\pm$
+std over 30 seeds), 10\% budget, Moore. Perfect information: detection delay 0,
+vaccine efficacy 1.0.}
+\label{tab:perfect}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Scenario & Perfect information & Realistic \\
+\midrule
+No intervention & $118.2 \pm 111.9$ & $118.2 \pm 111.9$ \\
+Random vacc. & $45.2 \pm 38.0$ & $52.1 \pm 46.3$ \\
+Ring vacc. & $2.0 \pm 0.8$ & $4.5 \pm 1.8$ \\
+Safe burial & $114.4 \pm 104.1$ & $114.4 \pm 104.1$ \\
+Combined (evolved) & $2.0 \pm 0.8$ & $4.5 \pm 1.9$ \\
+\midrule
+GA best (training) & $1.92$ (flat) & $3.67 \rightarrow 3.42$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+Burial is identical in both columns because only vaccination depends on the
+information setting. With perfect information, ring vaccination gives 2.0
+deaths, close to the 2.1 expected from the three index cases alone ($3 \times
+0.70$), so almost nothing remains to be saved. The GA's best training score is
+1.92 in the initial population and never changes: a random initial genome
+already reaches the floor. Under realistic friction the GA does improve, but
+only from 3.67 to 3.42, and Section~\ref{sec:repeats} shows that improvements
+of this size on 12 training outbreaks do not reliably carry over to new ones.
+
+\subsection{Neighbourhood Contrast: Connectivity and the Calibration of \texorpdfstring{$\beta$}{beta}}
+\label{sec:neighbourhood}
+We re-ran the realistic pipeline on the 4-cell von Neumann neighbourhood (up,
+down, left, right). With half as many contacts, the same $\beta$ would give a
+smaller $R_0$, so we recalibrated with the same estimator: the von Neumann
+lattice needs $\beta = 0.0621$ (against $0.0246$ for Moore) to reach
+$R_0 = 1.80$ (standard error 0.03). $\beta$ is an internal lattice quantity,
+and a lattice with fewer contacts must transmit harder per contact to produce
+the same reproduction number.
+
+\begin{table}[!htb]
+\centering
+\caption{Moore (8-neighbour, $\beta = 0.0246$) versus von Neumann (4-neighbour,
+$\beta = 0.0621$) at a matched $R_0 = 1.8$, realistic version, 10\% budget,
+30 seeds. Total deaths (mean $\pm$ std).}
+\label{tab:neighbourhood}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Scenario & Moore (8) & von Neumann (4) \\
+\midrule
+No intervention & $118.2 \pm 111.9$ & $134.4 \pm 105.0$ \\
+Random vacc. (baseline) & $52.1 \pm 46.3$ & $51.1 \pm 45.2$ \\
+Ring vacc. & $4.5 \pm 1.8$ & $4.8 \pm 2.3$ \\
+Safe burial & $114.4 \pm 104.1$ & $116.7 \pm 95.3$ \\
+Combined (GA-evolved) & $4.5 \pm 1.9$ & $5.0 \pm 2.6$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+At matched $R_0$ the two lattices give similar outbreaks
+(Table~\ref{tab:neighbourhood}). The no-intervention means differ by 16 deaths,
+small next to standard deviations above 100, so we see no evidence that
+connectivity changes the outbreak size once $R_0$ is held fixed. The gap between
+random and ring vaccination is also essentially the same: paired, ring saves
+47.6 deaths over random on Moore (95\% CI 32.2 to 64.4) and 46.3 on von Neumann
+(95\% CI 31.3 to 62.3). One difference is that safe burial has a small but
+detectable effect on von Neumann, saving 17.7 deaths at 10\% (95\% CI 7.1 to
+31.0, $p < 0.001$), whereas on Moore it has none. The corpse share of
+transmission is similar on the two lattices (0.46 against 0.44 cases per death),
+so we do not have a mechanism for this difference and report it as observed.
+
+On von Neumann the GA's best training score falls from 4.25 to 4.08 at
+generation 3 and to 3.92 at generation 17 (Figure~\ref{fig:vn_conv}). Unlike on
+Moore, its final policy is a real mixture: 145 cells of random vaccination, 71
+of ring (radius 2, intensity 0.88) and 34 of burial. It still performs like pure
+ring. On the scenario seeds it gives $5.0 \pm 2.6$ against ring's $4.8 \pm 2.3$
+(paired difference $+0.17$, 95\% CI $-0.27$ to $0.63$). On the hold-out seeds
+it gives $4.5 \pm 4.4$ against random's $40.9 \pm 34.3$, a paired saving of
+36.3 deaths (95\% CI 25.0 to 49.1, $p < 0.001$; about 89\% fewer), and against
+ring's $3.9 \pm 2.0$ (paired difference $+0.67$, 95\% CI $-0.17$ to $2.07$,
+$p = 0.50$) (Figure~\ref{fig:vn_holdout}). The qualitative story carries over:
+targeting beats spreading, and the evolved mix beats random but not pure ring.
+
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth]{ea_ga_convergence_realistic_von_neumann.png}
+\caption{GA convergence on the von Neumann lattice ($\beta = 0.0621$, matched
+$R_0 = 1.8$; generation 0 is the initial population). The best training score
+falls $4.25 \rightarrow 3.92$, the last improvement at generation 17.}
+\Description{Line plot of the best mean training deaths per GA generation on the
+von Neumann lattice, falling from 4.25 to 3.92.}
+\label{fig:vn_conv}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth]{ea_baseline_vs_evolved_realistic_von_neumann.png}
+\caption{Hold-out comparison on 30 unseen seeds, von Neumann lattice, error
+bars = 1 standard deviation: random baseline $40.9 \pm 34.3$, pure ring
+$3.9 \pm 2.0$, GA-evolved $4.5 \pm 4.4$ deaths.}
+\Description{Bar chart of mean total deaths on 30 unseen seeds for random
+vaccination, ring vaccination and the GA-evolved policy on the von Neumann
+lattice.}
+\label{fig:vn_holdout}
+\end{minipage}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.72\textwidth]{ea_scenario_comparison_realistic_von_neumann.png}
+\caption{Total deaths per scenario at 5\%, 10\% and 15\% budgets on the von
+Neumann lattice, $\beta = 0.0621$, 30 seeds, error bars = 1 standard deviation.
+As on Moore (Figure~\ref{fig:scenario}), ring vaccination dominates random
+vaccination and safe burial at every budget.}
+\Description{Grouped bar chart of mean total deaths per scenario at three budget
+levels on the von Neumann lattice, with standard-deviation error bars.}
+\label{fig:vn_scenario}
+\end{figure*}
+
+% ===========================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Why Targeting Beats Random: Percolation and Network Immunisation}
+\label{sec:percolation}
+The gap between random and targeted vaccination is the lattice version of a
+known result. Random immunisation must remove a large fraction of sites,
+approaching the percolation threshold $p_c \approx 0.593$ for the 2-D square
+lattice \cite{newman2000}, before it fragments the contact network enough to
+stop an outbreak. At 5--15\% that threshold is nowhere near met, so random
+vaccination only thins transmission: deaths fall gradually with budget
+(Section~\ref{sec:budget}), but the epidemic still spreads. Targeted
+strategies sidestep the threshold: ring vaccination places doses exactly where
+transmission is happening, building a local firebreak around active cases. This
+mirrors the targeted-versus-random immunisation result on networks
+\cite{pastor2002,cohen2003}.
+
+\subsection{Why the Evolved Mix Only Matches Pure Ring}
+\label{sec:purering}
+Ring vaccination needs about 120 doses to contain a typical outbreak at the
+10\% budget. Of its remaining 4.5 deaths, the three index cases alone account
+for 2.1 in expectation; the rest are cases infected before a ring could close
+around them, and 38\% of cases are never detected at all. No allocation of
+the leftover budget can reach those cases. Random doses placed before the
+outbreak mostly protect cells it never reaches, and the burial lever is almost
+inert in this model. So once the ring share covers what the ring actually uses,
+the rest of the budget can be put almost anywhere without changing the outcome.
+The GA finds this ring-dominated region quickly; what it cannot do is improve on
+it, because there is little left to improve.
+
+\subsection{Variance as a Policy Outcome}
+\label{sec:variance}
+The standard deviations are a result in their own right. Random vaccination's
+spread is close to its mean ($52.1 \pm 46.3$ at 10\%, $54.9 \pm 37.9$ on the
+hold-out), so its outcome depends heavily on where the index cases land relative
+to the scattered doses. The targeted policies are tight ($4.5 \pm 1.8$ for ring,
+$4.1 \pm 1.9$ for the evolved policy on the hold-out): they contain almost every
+outbreak. For a decision-maker, a policy that is reliably good is worth more
+than one that is good on average but occasionally fails badly, so the variance
+gap reinforces the mean gap. Ring vaccination stays reliable even at 5\%
+($4.5 \pm 1.9$), although the cap binds in 9 of the 30 outbreaks there; on von
+Neumann at 5\% its spread is wider ($5.5 \pm 4.8$).
+
+\subsection{The Perfect-Information Trap, and the Over-Fitting Trap}
+\label{sec:trap}
+With perfect information the problem collapses: a ring around the known index
+cases with a flawless vaccine leaves only the index cases' own deaths, a random
+initial genome already achieves that, and the GA's curve is flat from
+generation 0. Realistic friction (detection delay, imperfect efficacy) reopens a
+gap between the floor and what simple policies achieve, but on this model the
+gap is small, and the repeats show a second trap. When the remaining differences
+between policies are a fraction of a death per outbreak, a GA scored on 12 fixed
+outbreaks can improve its score by fitting quirks of those outbreaks, such as
+which cells a particular number of random doses happens to cover. A flat or
+falling training curve alone is therefore weak evidence of useful search;
+it has to be checked on outbreaks the GA never saw.
+
+% ===========================================================================
+\section{Limitations}
+\label{sec:limits}
+
+\paragraph{Homogeneous lattice:}
+Every cell has identical contact structure; real
+contact networks are clustered with super-spreading, on which targeting would
+likely beat random by an even larger margin.
+
+\paragraph{Detection model:}
+Detection uses one fixed 4-day delay and requires the case to still be
+infectious, so 38\% of cases are never detected. A longer or variable delay, or
+detection of corpses, would change ring vaccination's performance and possibly
+the evolved mix.
+
+\paragraph{No asymptomatic compartment:}
+About a quarter of Ebola infections may be
+asymptomatic \cite{asymptomatic}, creating undetectable transmission ring
+vaccination cannot target.
+
+\paragraph{Burial is under-represented:}
+The 3-day corpse window gives 0.44 secondary cases per death, well below the
+2.58 per unsafe burial reported by Tiffany et al.\ \cite{tiffany2017}, and the
+linear budget mapping removes at most 15\% of corpse infectiousness. Both are
+modelling choices, and both make burial look weaker than it may be; our burial
+results should not be read as evidence about burial in practice.
+
+\paragraph{Durations and boundaries:}
+Incubation and infectious periods are geometric (memoryless), whereas observed
+Ebola periods are more peaked around their means; the lattice has hard edges.
+
+\paragraph{Abstract budget:}
+The budget is a count of cells, priced equally per lever, and the ring share is
+a cap rather than an amount spent; differential costs would reshape the
+trade-off.
+
+\paragraph{One disease regime:}
+All results are at $R_0 = 1.8$; we did not sweep $R_0$, on which the
+random-versus-targeted balance depends.
+
+\paragraph{Small training set:}
+The GA is trained on 12 fixed outbreaks with population 24 and 25 generations.
+The repeats (Section~\ref{sec:repeats}) show that this is enough to over-fit:
+training scores improve while hold-out scores do not.
+
+% ===========================================================================
+\section{Future Work}
+\label{sec:future}
+
+\begin{itemize}
+  \item \textbf{Curbing over-fitting:} Train on more outbreaks, or draw fresh
+  training outbreaks each generation, and select the final policy on a
+  separate validation set.
+  \item \textbf{Genuinely competitive levers:} Add per-dose costs that differ by
+  lever, or uncertainty about where outbreaks start, so no single lever is
+  reliably best and the evolved mix has room to beat every single strategy.
+  \item \textbf{A calibrated burial lever:} Calibrate the corpse window or its
+  infectiousness to the measured secondary cases per unsafe burial, then
+  repeat the allocation study.
+  \item \textbf{Transmissibility:} Report how the random-versus-targeted gap
+  changes with $R_0$, connecting it to the percolation threshold.
+  \item \textbf{Heterogeneous contact structure:} Use a clustered or small-world
+  graph to test whether targeting's advantage grows, as theory predicts.
+\end{itemize}
+
+% ===========================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We built a calibrated SEIRD+V cellular automaton for Ebola and used a genetic
+algorithm to evolve how a fixed prevention budget is split across random
+vaccination, reactive ring vaccination and safe burial, comparing the evolved
+policy against random vaccination of the same budget. Under realistic
+interventions, the evolved policy cut deaths on unseen outbreaks from 54.9
+(random baseline) to 4.1, about 93\% fewer, and did so far more reliably. It
+achieved this by rediscovering ring vaccination: it gives the same deaths as
+pure ring vaccination, and on the Moore lattice it converged within two
+generations. Repeating the GA showed that, trained on only 12 outbreaks, it
+often improves its training score by over-fitting, so its training curve alone
+overstates what it learns. With perfect information there is nothing left to
+optimise at all. The value of evolution here lies in discovering that targeting
+beats spreading; finding allocations that beat the best single lever would need
+levers that genuinely compete and a training set large enough that
+improvements generalise.
+
+% ---------------------------------------------------------------------------
+\section*{Disclaimer}
+
+AI-based tools were used to assist with language refinement, enhancing the coherence and
+structuring of this paper. All sources were independently verified by the authors, and the research
+direction, arguments, and final content are the authors' own.
+
+% ---------------------------------------------------------------------------
+% References: IEEE style, entries in reference.bib
+% ---------------------------------------------------------------------------
+\bibliographystyle{IEEEtran}
+\bibliography{reference}
+
+\end{document}
