@@ -20,8 +20,9 @@ matplotlib.use("Agg")  # no GUI
 import matplotlib.pyplot as plt
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-RESULTS_PATH = REPO_ROOT / "results" / "ebola_ea_results_realistic.json"
-OUTPUT_PATH = REPO_ROOT / "figures" / "ea_budget_sweep_realistic_moore.png"
+NEIGHBOURHOOD = "moore"
+RESULTS_PATH = REPO_ROOT / "results" / f"ebola_ea_results_realistic_{NEIGHBOURHOOD}.json"
+OUTPUT_PATH = REPO_ROOT / "figures" / f"ea_budget_sweep_realistic_{NEIGHBOURHOOD}.png"
 
 BUDGET_KEYS = ["0.05", "0.10", "0.15"]
 BUDGET_X = [5, 10, 15]  # percent, for the x-axis
@@ -106,8 +107,8 @@ def main():
 
     ax.set_xlabel("Intervention budget (% of grid)")
     ax.set_ylabel("Mean total deaths")
-    ax.set_title("Budget sweep\n(realistic, Moore, $R_0$=1.8, 30 seeds)",
-                 fontsize=9)
+    ax.set_title("Budget sweep (realistic, Moore, 30 seeds)\n"
+                 "error bars = 1 sd", fontsize=8)
     ax.set_xticks(BUDGET_X)
     ax.set_xticklabels([f"{x}%" for x in BUDGET_X])
     ax.legend(fontsize=6.5, loc="upper right", framealpha=0.9)
